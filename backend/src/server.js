@@ -1,0 +1,415 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import rateLimit from 'express-rate-limit';
+import multer from 'multer';
+import path from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { pool, checkDatabase } from './db.js';
+import { requireAuth, requireAdmin } from './auth.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const uploadDir = path.resolve(here, '..', process.env.UPLOAD_DIR || 'uploads');
+const app = express();
+const port = Number(process.env.PORT || 4000);
+const jwtSecret = process.env.JWT_SECRET || '';
+const configuredCommissionPercent = Number(process.env.EVENT_PUBLICATION_COMMISSION_PERCENT ?? 5);
+const commissionPercent = Number.isFinite(configuredCommissionPercent) ? Math.min(100, Math.max(0, configuredCommissionPercent)) : 5;
+
+if (jwtSecret.length < 32) throw new Error('JWT_SECRET debe tener al menos 32 caracteres.');
+await mkdir(uploadDir, { recursive: true });
+
+app.disable('x-powered-by');
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
+const allowedOrigins = (process.env.PUBLIC_ORIGIN || 'http://localhost:5173,http://localhost:5174,http://localhost:5175').split(',').map((origin) => origin.trim());
+app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)), methods: ['GET','POST','PUT','PATCH','DELETE'], allowedHeaders: ['Content-Type','Authorization'] }));
+app.use(express.json({ limit: '1mb' }));
+app.use('/uploads', express.static(uploadDir, { fallthrough: false, maxAge: '7d' }));
+
+const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Demasiados intentos. Espera unos minutos y vuelve a intentar.' } });
+const issueToken = (user) => jwt.sign({ sub: String(user.id), email: user.email, role: user.role }, jwtSecret, { expiresIn: process.env.JWT_EXPIRES_IN || '12h' });
+const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email, role: user.role, createdAt: user.created_at });
+const slugify = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+app.get('/api/health', async (_req, res) => {
+  await checkDatabase();
+  res.json({ ok: true, database: process.env.DB_NAME || 'Merz_anuncios' });
+});
+
+app.post('/api/auth/register', authLimiter, async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  if (name.length < 2 || name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length < 8 || password.length > 72) {
+    return res.status(400).json({ error: 'Ingresa un nombre, correo y contraseña válida (8 a 72 caracteres).' });
+  }
+  const passwordHash = await bcrypt.hash(password, 12);
+  try {
+    const [result] = await pool.execute('INSERT INTO users (name,email,password_hash) VALUES (?,?,?)', [name, email, passwordHash]);
+    const user = { id: result.insertId, name, email, role: 'user' };
+    res.status(201).json({ token: issueToken(user), user });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'Ya existe una cuenta con ese correo.' });
+    throw error;
+  }
+});
+
+app.post('/api/auth/login', authLimiter, async (req, res) => {
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const [rows] = await pool.execute('SELECT id,name,email,password_hash,role,created_at FROM users WHERE email = ? LIMIT 1', [email]);
+  const user = rows[0];
+  if (!user || !(await bcrypt.compare(password, user.password_hash))) return res.status(401).json({ error: 'Correo o contraseña incorrectos.' });
+  res.json({ token: issueToken(user), user: publicUser(user) });
+});
+
+app.get('/api/auth/me', requireAuth, async (req, res) => {
+  const [rows] = await pool.execute('SELECT id,name,email,role,created_at FROM users WHERE id = ? LIMIT 1', [req.user.sub]);
+  if (!rows[0]) return res.status(401).json({ error: 'La cuenta ya no existe.' });
+  res.json({ user: publicUser(rows[0]) });
+});
+
+app.get('/api/users', requireAuth, requireAdmin, async (_req, res) => {
+  const [rows] = await pool.execute('SELECT id,name,email,role,created_at FROM users ORDER BY created_at DESC');
+  res.json({ users: rows.map(publicUser) });
+});
+app.patch('/api/users/:id/role', requireAuth, requireAdmin, async (req, res) => {
+  const role = req.body.role;
+  if (!['admin','user'].includes(role)) return res.status(400).json({ error: 'Perfil de usuario inválido.' });
+  if (String(req.params.id) === String(req.user.sub)) return res.status(400).json({ error: 'No puedes cambiar tu propio perfil desde esta sesión.' });
+  const [result] = await pool.execute('UPDATE users SET role=? WHERE id=?', [role, req.params.id]);
+  if (!result.affectedRows) return res.status(404).json({ error: 'Usuario no encontrado.' });
+  res.status(204).end();
+});
+
+app.get('/api/categories', async (_req, res) => {
+  const [rows] = await pool.execute('SELECT id,slug,name FROM categories ORDER BY name');
+  res.json({ categories: rows });
+});
+app.post('/api/categories', requireAuth, requireAdmin, async (req, res) => {
+  const name = String(req.body.name || '').trim();
+  if (name.length < 2 || name.length > 120) return res.status(400).json({ error: 'El nombre de categoría debe tener entre 2 y 120 caracteres.' });
+  const slug = slugify(name);
+  try {
+    const [result] = await pool.execute('INSERT INTO categories (slug,name) VALUES (?,?)', [slug, name]);
+    res.status(201).json({ id: result.insertId, slug, name });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'La categoría ya existe.' });
+    throw error;
+  }
+});
+app.delete('/api/categories/:id', requireAuth, requireAdmin, async (req, res) => {
+  await pool.execute('DELETE FROM categories WHERE id = ?', [req.params.id]);
+  res.status(204).end();
+});
+
+app.get('/api/category-pages', requireAuth, requireAdmin, async (_req, res) => {
+  const [pages] = await pool.execute('SELECT c.id AS categoryId,c.slug,c.name,cp.hero_title AS heroTitle,cp.hero_description AS heroDescription,cp.banner_image AS bannerImage FROM categories c LEFT JOIN category_pages cp ON cp.category_id=c.id ORDER BY c.name');
+  res.json({ pages });
+});
+app.get('/api/category-pages/:slug', async (req, res) => {
+  const [pages] = await pool.execute('SELECT c.id AS categoryId,c.slug,c.name,cp.hero_title AS heroTitle,cp.hero_description AS heroDescription,cp.banner_image AS bannerImage FROM categories c LEFT JOIN category_pages cp ON cp.category_id=c.id WHERE c.slug=? LIMIT 1', [req.params.slug]);
+  if (!pages[0]) return res.status(404).json({ error: 'Página de categoría no encontrada.' });
+  const [events] = await pool.execute("SELECT e.id,e.title,e.image_url AS image,e.seat_map_url AS seatMap,DATE_FORMAT(e.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(e.event_time,'%H:%i') AS time,c.id AS categoryId,c.name AS category,c.slug AS categorySlug,e.location,e.price,e.currency,e.is_featured AS isFeatured FROM events e LEFT JOIN categories c ON c.id=e.category_id WHERE c.id=? AND e.is_published=TRUE ORDER BY e.event_date", [pages[0].categoryId]);
+  res.json({ page: pages[0], events });
+});
+app.put('/api/category-pages/:categoryId', requireAuth, requireAdmin, async (req, res) => {
+  const categoryId = Number(req.params.categoryId);
+  const heroTitle = String(req.body.heroTitle || '').trim();
+  const heroDescription = String(req.body.heroDescription || '').trim();
+  const bannerImage = String(req.body.bannerImage || '').trim();
+  if (!Number.isInteger(categoryId) || categoryId < 1 || heroTitle.length > 180 || heroDescription.length > 500 || bannerImage.length > 500) return res.status(400).json({ error: 'Revisa el título, descripción e imagen de portada.' });
+  const [categories] = await pool.execute('SELECT id,slug,name FROM categories WHERE id=? LIMIT 1', [categoryId]);
+  if (!categories[0]) return res.status(404).json({ error: 'La categoría no existe.' });
+  await pool.execute('INSERT INTO category_pages (category_id,hero_title,hero_description,banner_image) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE hero_title=VALUES(hero_title),hero_description=VALUES(hero_description),banner_image=VALUES(banner_image)', [categoryId, heroTitle || null, heroDescription || null, bannerImage || null]);
+  res.json({ page: { ...categories[0], categoryId, heroTitle: heroTitle || null, heroDescription: heroDescription || null, bannerImage: bannerImage || null } });
+});
+
+app.get('/api/settings', async (_req, res) => {
+  const [rows] = await pool.execute('SELECT setting_value AS value FROM site_settings WHERE setting_key=?', ['public-content']);
+  res.json({ content: rows[0]?.value || {
+    heroTitle: 'Encuentra un evento en tu ciudad',
+    heroSubtitle: 'Descubre los mejores eventos, conciertos y espectáculos cerca de ti',
+    footerDescription: 'La plataforma de eventos más completa. Descubre, crea y comparte experiencias inolvidables.',
+    footerCopyright: '© 2026 Merz Publicidad. Todos los derechos reservados.',
+  } });
+});
+app.put('/api/settings', requireAuth, requireAdmin, async (req, res) => {
+  const allowed = ['heroTitle','heroSubtitle','footerDescription','footerCopyright'];
+  const content = Object.fromEntries(allowed.map((key) => [key, String(req.body[key] || '').trim().slice(0, 500)]));
+  await pool.execute('INSERT INTO site_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', ['public-content', JSON.stringify(content)]);
+  res.json({ content });
+});
+
+app.get('/api/events', async (req, res) => {
+  const featured = req.query.featured === 'true';
+  const category = req.query.category;
+  const clauses = ['e.is_published = TRUE'];
+  const params = [];
+  if (featured) clauses.push('e.is_featured = TRUE');
+  if (category) { clauses.push('c.slug = ?'); params.push(String(category)); }
+  const [rows] = await pool.execute(`SELECT e.id,e.title,e.image_url AS image,e.seat_map_url AS seatMap,DATE_FORMAT(e.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(e.event_time,'%H:%i') AS time,c.id AS categoryId,c.name AS category,c.slug AS categorySlug,e.location,e.price,e.currency,e.is_featured AS isFeatured FROM events e LEFT JOIN categories c ON c.id=e.category_id WHERE ${clauses.join(' AND ')} ORDER BY e.event_date`, params);
+  res.json({ events: rows });
+});
+app.get('/api/events/:id', async (req, res) => {
+  const [rows] = await pool.execute("SELECT e.id,e.title,e.image_url AS image,e.seat_map_url AS seatMap,DATE_FORMAT(e.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(e.event_time,'%H:%i') AS time,c.id AS categoryId,c.name AS category,c.slug AS categorySlug,e.location,e.price,e.currency,e.is_featured AS isFeatured FROM events e LEFT JOIN categories c ON c.id=e.category_id WHERE e.id=? AND e.is_published=TRUE LIMIT 1", [req.params.id]);
+  if (!rows[0]) return res.status(404).json({ error: 'No encontramos este evento.' });
+  res.json({ event: rows[0] });
+});
+app.post('/api/events', requireAuth, requireAdmin, async (req, res) => {
+  const { title, image, seatMap, date, time, categoryId, category, location, price, currency = 'PEN', isFeatured = false, isPublished = true } = req.body;
+  if (!String(title || '').trim() || !date || !String(location || '').trim() || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa el nombre, fecha, lugar y precio válido.' });
+  const resolvedCategoryId = categoryId || (category ? (await pool.execute('SELECT id FROM categories WHERE name=?', [category]))[0][0]?.id : null);
+  const [result] = await pool.execute('INSERT INTO events (title,image_url,seat_map_url,event_date,event_time,category_id,location,price,currency,is_featured,is_published,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [String(title).trim(), image || null, seatMap || null, date, time || null, resolvedCategoryId || null, String(location).trim(), Number(price), currency, Boolean(isFeatured), Boolean(isPublished), req.user.sub]);
+  res.status(201).json({ id: result.insertId });
+});
+app.put('/api/events/:id', requireAuth, requireAdmin, async (req, res) => {
+  const { title, image, seatMap, date, time, categoryId, category, location, price, currency = 'PEN', isFeatured = false, isPublished = true } = req.body;
+  if (!String(title || '').trim() || !date || !String(location || '').trim() || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa el nombre, fecha, lugar y precio válido.' });
+  const resolvedCategoryId = categoryId || (category ? (await pool.execute('SELECT id FROM categories WHERE name=?', [category]))[0][0]?.id : null);
+  const [result] = await pool.execute('UPDATE events SET title=?,image_url=?,seat_map_url=?,event_date=?,event_time=?,category_id=?,location=?,price=?,currency=?,is_featured=?,is_published=? WHERE id=?', [String(title).trim(), image || null, seatMap || null, date, time || null, resolvedCategoryId || null, String(location).trim(), Number(price), currency, Boolean(isFeatured), Boolean(isPublished), req.params.id]);
+  if (!result.affectedRows) return res.status(404).json({ error: 'Evento no encontrado.' });
+  res.status(204).end();
+});
+app.delete('/api/events/:id', requireAuth, requireAdmin, async (req, res) => {
+  await pool.execute('DELETE FROM events WHERE id=?', [req.params.id]);
+  res.status(204).end();
+});
+
+app.get('/api/event-submissions/config', (_req, res) => {
+  res.json({ commissionPercent });
+});
+app.post('/api/event-submissions', requireAuth, async (req, res) => {
+  const title = String(req.body.title || '').trim();
+  const date = String(req.body.date || '');
+  const location = String(req.body.location || '').trim();
+  const contactPhone = String(req.body.contactPhone || '').trim();
+  const image = String(req.body.image || '').trim();
+  const seatMap = String(req.body.seatMap || '').trim();
+  const price = Number(req.body.price);
+  const categoryId = req.body.categoryId ? Number(req.body.categoryId) : null;
+  const customCategory = String(req.body.customCategory || '').trim();
+  const parsedDate = new Date(`${date}T00:00:00Z`);
+  if (title.length < 3 || title.length > 220 || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date || !location || location.length > 240 || !Number.isFinite(price) || price < 0 || price > 99999999 || image.length > 500 || seatMap.length > 500 || contactPhone.length > 40) return res.status(400).json({ error: 'Revisa el nombre, fecha, lugar, precio y enlaces de imágenes.' });
+  if (req.body.categoryId && (!Number.isInteger(categoryId) || categoryId < 1)) return res.status(400).json({ error: 'Selecciona una categoría válida.' });
+  let categoryLabel = customCategory;
+  if (categoryId) {
+    const [categories] = await pool.execute('SELECT name FROM categories WHERE id=? LIMIT 1', [categoryId]);
+    if (!categories[0]) return res.status(400).json({ error: 'La categoría seleccionada ya no existe.' });
+    categoryLabel = categories[0].name;
+  }
+  if (!categoryLabel || categoryLabel.length > 120) return res.status(400).json({ error: 'Selecciona una categoría o escribe el tipo de evento.' });
+  const fee = Number((price * commissionPercent / 100).toFixed(2));
+  const status = fee > 0 ? 'awaiting_payment' : 'awaiting_review';
+  const [result] = await pool.execute('INSERT INTO event_submissions (user_id,title,category_id,category_label,image_url,seat_map_url,event_date,event_time,location,contact_phone,base_price,commission_amount,currency,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [req.user.sub, title, categoryId, categoryLabel, image || null, seatMap || null, date, req.body.time || null, location, contactPhone || null, price, fee, 'PEN', status]);
+  res.status(201).json({ id: result.insertId, title, commissionAmount: fee, commissionPercent, currency: 'PEN', status });
+});
+app.get('/api/event-submissions', requireAuth, requireAdmin, async (_req, res) => {
+  const [submissions] = await pool.execute("SELECT s.id,s.title,s.category_label AS category,s.image_url AS image,s.seat_map_url AS seatMap,DATE_FORMAT(s.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(s.event_time,'%H:%i') AS time,s.location,s.contact_phone AS contactPhone,s.base_price AS basePrice,s.commission_amount AS commissionAmount,s.currency,s.status,s.created_at AS createdAt,u.name AS organizerName,u.email AS organizerEmail FROM event_submissions s JOIN users u ON u.id=s.user_id ORDER BY s.created_at DESC");
+  res.json({ submissions });
+});
+app.post('/api/event-submissions/:id/review', requireAuth, requireAdmin, async (req, res) => {
+  const { action } = req.body;
+  if (!['confirm-payment','publish','reject'].includes(action)) return res.status(400).json({ error: 'Acción de revisión inválida.' });
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute('SELECT * FROM event_submissions WHERE id=? FOR UPDATE', [req.params.id]);
+    const submission = rows[0];
+    if (!submission) throw Object.assign(new Error('La solicitud no existe.'), { status: 404 });
+    if (action === 'reject') {
+      if (submission.status === 'approved') throw Object.assign(new Error('El evento ya fue publicado.'), { status: 409 });
+      await connection.execute("UPDATE event_submissions SET status='rejected' WHERE id=?", [submission.id]);
+      await connection.commit();
+      return res.json({ status: 'rejected' });
+    }
+    if (action === 'confirm-payment') {
+      if (submission.status !== 'payment_pending') throw Object.assign(new Error('Primero debe existir un pedido de comisión pendiente.'), { status: 409 });
+      await connection.execute("UPDATE event_submissions SET status='payment_confirmed' WHERE id=?", [submission.id]);
+      await connection.commit();
+      return res.json({ status: 'payment_confirmed' });
+    }
+    const isFreeReview = Number(submission.commission_amount) === 0 && submission.status === 'awaiting_review';
+    if (submission.status !== 'payment_confirmed' && !isFreeReview) throw Object.assign(new Error('Confirma primero el pago de la comisión antes de publicar.'), { status: 409 });
+    let categoryId = submission.category_id;
+    if (!categoryId) {
+      const [knownCategory] = await connection.execute('SELECT id FROM categories WHERE name=? LIMIT 1', [submission.category_label]);
+      categoryId = knownCategory[0]?.id;
+      if (!categoryId) {
+        const slug = slugify(submission.category_label);
+        await connection.execute('INSERT IGNORE INTO categories (slug,name) VALUES (?,?)', [slug || `evento-${submission.id}`, submission.category_label]);
+        const [createdCategory] = await connection.execute('SELECT id FROM categories WHERE name=? LIMIT 1', [submission.category_label]);
+        categoryId = createdCategory[0]?.id || null;
+      }
+    }
+    const [eventResult] = await connection.execute('INSERT INTO events (title,image_url,seat_map_url,event_date,event_time,category_id,location,price,currency,is_featured,is_published,created_by) VALUES (?,?,?,?,?,?,?,?,?,FALSE,TRUE,?)', [submission.title, submission.image_url, submission.seat_map_url, submission.event_date, submission.event_time, categoryId, submission.location, submission.base_price, submission.currency, submission.user_id]);
+    await connection.execute("UPDATE event_submissions SET status='approved',published_event_id=? WHERE id=?", [eventResult.insertId, submission.id]);
+    await connection.commit();
+    res.json({ status: 'approved', eventId: eventResult.insertId });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+});
+
+app.get('/api/football', async (_req, res) => {
+  const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency FROM football_matches WHERE is_published=TRUE ORDER BY match_date");
+  res.json({ matches: rows });
+});
+app.post('/api/football', requireAuth, requireAdmin, async (req, res) => {
+  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
+  if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
+  const [result] = await pool.execute('INSERT INTO football_matches (home_team,away_team,match_date,match_time,stadium,city,price,currency) VALUES (?,?,?,?,?,?,?,?)', [homeTeam, awayTeam, date, time || null, stadium, city, Number(price), currency]);
+  res.status(201).json({ id: result.insertId });
+});
+app.put('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
+  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
+  if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
+  const [result] = await pool.execute('UPDATE football_matches SET home_team=?,away_team=?,match_date=?,match_time=?,stadium=?,city=?,price=?,currency=? WHERE id=?', [homeTeam, awayTeam, date, time || null, stadium, city, Number(price), currency, req.params.id]);
+  if (!result.affectedRows) return res.status(404).json({ error: 'Partido no encontrado.' });
+  res.status(204).end();
+});
+app.delete('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
+  await pool.execute('DELETE FROM football_matches WHERE id=?', [req.params.id]);
+  res.status(204).end();
+});
+
+const allowedMime = new Set(['image/jpeg','image/png','image/webp','image/gif']);
+const storage = multer.diskStorage({
+  destination: (_req, _file, callback) => callback(null, uploadDir),
+  filename: (_req, file, callback) => callback(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
+});
+const upload = multer({ storage, limits: { fileSize: Number(process.env.MAX_IMAGE_MB || 8) * 1024 * 1024, files: 1 }, fileFilter: (_req, file, callback) => callback(allowedMime.has(file.mimetype) ? null : new Error('Solo se permiten imágenes JPEG, PNG, WebP o GIF.'), allowedMime.has(file.mimetype)) });
+app.post('/api/event-submissions/images', requireAuth, (req, res, next) => upload.single('image')(req, res, (error) => error ? next(error) : next()), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Selecciona una imagen.' });
+  const [result] = await pool.execute('INSERT INTO images (user_id,file_name,original_name,mime_type,file_size) VALUES (?,?,?,?,?)', [req.user.sub, req.file.filename, req.file.originalname, req.file.mimetype, req.file.size]);
+  res.status(201).json({ id: result.insertId, url: `/uploads/${req.file.filename}`, name: req.file.originalname, size: req.file.size });
+});
+app.post('/api/images', requireAuth, requireAdmin, (req, res, next) => upload.single('image')(req, res, (error) => error ? next(error) : next()), async (req, res) => {
+  if (!req.file) return res.status(400).json({ error: 'Selecciona una imagen.' });
+  const [result] = await pool.execute('INSERT INTO images (user_id,file_name,original_name,mime_type,file_size) VALUES (?,?,?,?,?)', [req.user.sub, req.file.filename, req.file.originalname, req.file.mimetype, req.file.size]);
+  res.status(201).json({ id: result.insertId, url: `/uploads/${req.file.filename}`, name: req.file.originalname, size: req.file.size });
+});
+app.get('/api/images', requireAuth, requireAdmin, async (_req, res) => {
+  const [rows] = await pool.execute('SELECT id,file_name AS fileName,original_name AS originalName,mime_type AS mimeType,file_size AS size,created_at AS createdAt FROM images ORDER BY created_at DESC');
+  res.json({ images: rows.map((image) => ({ ...image, url: `/uploads/${image.fileName}` })) });
+});
+app.delete('/api/images/:id', requireAuth, requireAdmin, async (req, res) => {
+  const [rows] = await pool.execute('SELECT file_name FROM images WHERE id=?', [req.params.id]);
+  if (rows[0]) {
+    const { unlink } = await import('node:fs/promises');
+    await unlink(path.join(uploadDir, rows[0].file_name)).catch(() => {});
+    await pool.execute('DELETE FROM images WHERE id=?', [req.params.id]);
+  }
+  res.status(204).end();
+});
+
+app.post('/api/orders', requireAuth, async (req, res) => {
+  const items = req.body?.items;
+  if (!Array.isArray(items) || items.length < 1 || items.length > 30) return res.status(400).json({ error: 'El pedido debe incluir entre 1 y 30 productos.' });
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const priced = [];
+    const publicationSubmissionIds = [];
+    const seenItems = new Set();
+    for (const item of items) {
+      if (!item || !Number.isSafeInteger(Number(item.id)) || Number(item.id) < 1) throw Object.assign(new Error('El pedido contiene un artículo inválido.'), { status: 400 });
+      const quantity = Number(item.quantity);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) throw Object.assign(new Error('Cada entrada debe tener una cantidad entre 1 y 10.'), { status: 400 });
+      const itemKey = `${item.type}:${Number(item.id)}`;
+      if (seenItems.has(itemKey)) throw Object.assign(new Error('El carrito contiene productos duplicados.'), { status: 400 });
+      seenItems.add(itemKey);
+      if (item.type === 'publication_fee') {
+        if (quantity !== 1) throw Object.assign(new Error('La comisión de publicación se cobra una sola vez.'), { status: 400 });
+        const [rows] = await connection.execute("SELECT id,title,commission_amount AS price,currency FROM event_submissions WHERE id=? AND user_id=? AND status='awaiting_payment' FOR UPDATE", [item.id, req.user.sub]);
+        if (!rows[0]) throw Object.assign(new Error('Esta comisión ya fue enviada o no pertenece a tu cuenta.'), { status: 400 });
+        priced.push({ ...rows[0], type: item.type, quantity });
+        publicationSubmissionIds.push(rows[0].id);
+        continue;
+      }
+      const table = item.type === 'football' ? 'football_matches' : item.type === 'event' ? 'events' : null;
+      if (!table) throw Object.assign(new Error('Tipo de entrada inválido.'), { status: 400 });
+      const [rows] = await connection.execute(`SELECT id,price,currency,${table === 'events' ? 'title' : "CONCAT(home_team,' vs ',away_team) AS title"} FROM ${table} WHERE id=? AND is_published=TRUE FOR UPDATE`, [item.id]);
+      if (!rows[0]) throw Object.assign(new Error('Uno de los eventos ya no está disponible.'), { status: 400 });
+      priced.push({ ...rows[0], type: item.type, quantity });
+    }
+    const currency = priced[0].currency;
+    if (priced.some((item) => item.currency !== currency)) throw Object.assign(new Error('Registra un pedido por moneda.'), { status: 400 });
+    const total = priced.reduce((sum, item) => sum + Math.round(Number(item.price) * 100) * item.quantity, 0) / 100;
+    const [order] = await connection.execute('INSERT INTO orders (user_id,total,currency) VALUES (?,?,?)', [req.user.sub, total, currency]);
+    for (const item of priced) await connection.execute('INSERT INTO order_items (order_id,item_type,item_id,title_snapshot,unit_price,quantity) VALUES (?,?,?,?,?,?)', [order.insertId, item.type, item.id, item.title, item.price, item.quantity]);
+    for (const submissionId of publicationSubmissionIds) await connection.execute("UPDATE event_submissions SET status='payment_pending' WHERE id=?", [submissionId]);
+    await connection.commit();
+    res.status(201).json({ id: order.insertId, total, currency, status: 'pending' });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+});
+app.get('/api/orders', requireAuth, async (req, res) => {
+  const isAdmin = req.user.role === 'admin';
+  const [rows] = await pool.execute(`SELECT o.id,o.user_id AS userId,u.name AS customerName,u.email AS customerEmail,o.status,o.total,o.currency,o.created_at AS createdAt FROM orders o JOIN users u ON u.id=o.user_id ${isAdmin ? '' : 'WHERE o.user_id=?'} ORDER BY o.created_at DESC`, isAdmin ? [] : [req.user.sub]);
+  res.json({ orders: rows });
+});
+
+app.use((error, _req, res, _next) => {
+  const status = error.status || (error instanceof multer.MulterError ? 400 : 500);
+  if (status >= 500) console.error(error);
+  res.status(status).json({ error: status === 500 ? 'Error interno del servidor.' : error.message });
+});
+
+async function ensureSeatMapColumn() {
+  const [columns] = await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='events' AND COLUMN_NAME='seat_map_url'");
+  if (Number(columns[0]?.total) === 0) await pool.query('ALTER TABLE events ADD COLUMN seat_map_url VARCHAR(500) NULL AFTER image_url');
+}
+
+async function ensureEventSubmissionSchema() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS event_submissions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT UNSIGNED NOT NULL,
+    title VARCHAR(220) NOT NULL,
+    category_id BIGINT UNSIGNED NULL,
+    category_label VARCHAR(120) NOT NULL,
+    image_url VARCHAR(500) NULL,
+    seat_map_url VARCHAR(500) NULL,
+    event_date DATE NOT NULL,
+    event_time TIME NULL,
+    location VARCHAR(240) NOT NULL,
+    contact_phone VARCHAR(40) NULL,
+    base_price DECIMAL(10,2) NOT NULL DEFAULT 0,
+    commission_amount DECIMAL(10,2) NOT NULL DEFAULT 0,
+    currency CHAR(3) NOT NULL DEFAULT 'PEN',
+    status ENUM('awaiting_payment','payment_pending','payment_confirmed','awaiting_review','approved','rejected') NOT NULL DEFAULT 'awaiting_review',
+    published_event_id BIGINT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_event_submissions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT fk_event_submissions_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
+    CONSTRAINT fk_event_submissions_event FOREIGN KEY (published_event_id) REFERENCES events(id) ON DELETE SET NULL,
+    INDEX idx_event_submissions_status (status, created_at)
+  ) ENGINE=InnoDB`);
+  const [columns] = await pool.execute("SELECT COLUMN_TYPE AS columnType FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='order_items' AND COLUMN_NAME='item_type'");
+  if (columns[0] && !columns[0].columnType.includes('publication_fee')) await pool.query("ALTER TABLE order_items MODIFY item_type ENUM('event','football','publication_fee') NOT NULL");
+}
+
+async function ensureCategoryPagesSchema() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS category_pages (
+    category_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    hero_title VARCHAR(180) NULL,
+    hero_description VARCHAR(500) NULL,
+    banner_image VARCHAR(500) NULL,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT fk_category_pages_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB`);
+}
+
+app.listen(port, '0.0.0.0', async () => {
+  try { await checkDatabase(); await ensureSeatMapColumn(); await ensureEventSubmissionSchema(); await ensureCategoryPagesSchema(); console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`); }
+  catch (error) { console.error(`API inició, pero no pudo preparar MariaDB: ${error.message}`); }
+});

@@ -1,0 +1,107 @@
+.home {
+  min-height: 100vh;
+}
+
+.home > section {
+  position: relative;
+}
+
+.home .category-nav{background:#fff;border-bottom-color:var(--primary-100)}
+.home .featured-events__title{color:#342127}
+.home .featured-events__title-icon{color:var(--primary)}
+.home .featured-events__subtitle{color:#786e70}
+.home .home__empty{color:#786e70}
+
+.home {
+  background: #fcfaf9;
+}
+
+.home .hero-section {
+  z-index: 55;
+  min-height: 0;
+  padding: calc(var(--navbar-height) + 36px) 20px 34px;
+  background: radial-gradient(ellipse at 80% 10%, var(--brand-dark-accent), transparent 56%), var(--brand-dark);
+}
+
+.home .hero-heading {
+  font-size: clamp(1.65rem, 4vw, 3rem);
+  margin-bottom: 8px;
+  letter-spacing: -.045em;
+}
+
+.home .hero-subtitle {
+  margin-bottom: 20px;
+}
+
+.home .hero-decor-circle,
+.home .hero-decor-dots {
+  display: none;
+}
+
+.home .category-nav {
+  position: relative;
+  top: auto;
+}
+
+.home .category-nav-scroll {
+  justify-content: flex-start;
+  padding-top: 3px;
+}
+
+.home .featured-events + .featured-events {
+  border-top: 1px solid var(--primary-100);
+}
+
+.home__date-filters { padding-inline: 16px; }
+
+.home .home__empty {
+  padding: 48px var(--container-padding);
+  text-align: center;
+}
+
+.home .football-events {
+  padding: 32px 0;
+  background: var(--primary-100);
+}
+
+.home .football-events__header {
+  margin-bottom: 20px;
+}
+
+.home .football-events__title {
+  margin: 0;
+  color: #342127;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  letter-spacing: -.035em;
+}
+
+
+.home .hero-section {
+  padding-top: calc(var(--navbar-height) + 24px);
+  padding-bottom: 22px;
+}
+.home .hero-heading { font-size: clamp(1.45rem, 3.1vw, 2.4rem); }
+.home .hero-subtitle { margin-bottom: 14px; }
+.home .category-nav { padding-block: 9px; }
+.home .category-nav-scroll { max-width: min(var(--container-max), 100%); }
+.home__date-filters {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+  padding-block: 4px 12px;
+  overflow-x: auto;
+}
+.home__date-filters button {
+  flex: none;
+  padding: 8px 14px;
+  border: 1px solid var(--primary-100);
+  border-radius: 8px;
+  color: var(--brand-dark);
+  font-size: .88rem;
+  font-weight: 650;
+  background: #fff;
+}
+.home__date-filters button:hover { border-color: var(--primary); }
+.home__date-filters button[aria-pressed="true"] { background: var(--primary); color: white; border-color: var(--primary); }
+.football-events__header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+.football-events__all { display: inline-flex; align-items: center; gap: 6px; color: var(--primary-dark); font-weight: 700; }

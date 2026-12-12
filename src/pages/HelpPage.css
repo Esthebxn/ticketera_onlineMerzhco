@@ -1,0 +1,63 @@
+.help-page{min-height:70vh;padding-top:64px;background:#fff}
+.help-page__hero{padding:56px 24px 60px;background:radial-gradient(circle at 88% 5%,var(--primary-light) 0,transparent 27%),linear-gradient(120deg,var(--brand-dark),var(--brand-dark-accent) 60%,var(--brand-dark-accent));color:#fff}
+.help-page__hero-inner{max-width:1050px;margin:0 auto;text-align:center}
+.help-page__hero-inner>span{display:inline-flex;align-items:center;gap:7px;margin-bottom:13px;color:var(--on-dark-muted);font-size:.72rem;font-weight:800;letter-spacing:.14em}
+.help-page__hero h1{margin:0;font-size:clamp(2.15rem,5vw,3.5rem);line-height:1.08;letter-spacing:-.05em}
+.help-page__hero p{margin:13px 0 25px;color:var(--on-dark-muted);font-size:.98rem}
+.help-page__search{display:flex;align-items:center;gap:11px;width:min(560px,100%);height:52px;margin:0 auto;padding:0 15px;border:1px solid #ffffff38;border-radius:11px;background:#fff;color:#7a6b87;text-align:left}
+.help-page__search input{width:100%;border:0;outline:0;background:transparent;color:#302342;font-size:.9rem}
+.help-page__content{width:min(1160px,100%);margin:0 auto;padding:38px 24px 70px}
+.help-page__topics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.help-page__topic{display:flex;min-height:210px;flex-direction:column;align-items:flex-start;padding:20px;border:1px solid #ebe6f1;border-radius:13px;background:#fff;box-shadow:0 8px 24px #2a15380a;transition:transform .2s,border-color .2s,box-shadow .2s}
+.help-page__topic:hover{transform:translateY(-3px);border-color:var(--primary-200);box-shadow:0 12px 28px #2a153814}
+.help-page__topic-icon{display:grid;place-items:center;width:42px;height:42px;margin-bottom:15px;border-radius:12px;background:var(--primary-50);color:var(--primary)}
+.help-page__topic strong{color:#2d2437;font-size:.95rem}
+.help-page__topic p{margin:6px 0 16px;color:#77717f;font-size:.78rem;line-height:1.55}
+.help-page__topic-action{display:inline-flex;align-items:center;gap:6px;margin-top:auto;color:var(--primary);font-size:.76rem;font-weight:750}
+.help-page__faq{display:grid;grid-template-columns:.75fr 1.25fr;gap:42px;margin-top:58px}
+.help-page__faq-heading>span{color:var(--primary);font-size:.68rem;font-weight:850;letter-spacing:.13em}
+.help-page__faq-heading h2{margin:7px 0;color:#292033;font-size:1.75rem;letter-spacing:-.035em}
+.help-page__faq-heading p{color:#817b89;font-size:.86rem}
+.help-page__questions{display:grid;gap:10px}
+.help-page__question{padding:0 17px;border:1px solid #e9e4ef;border-radius:11px;background:#fff}
+.help-page__question summary{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:58px;color:#352d40;font-size:.86rem;font-weight:700;cursor:pointer;list-style:none}
+.help-page__question summary::-webkit-details-marker{display:none}
+.help-page__question summary span{color:var(--primary);font-size:1.35rem;font-weight:500;transition:transform .2s}
+.help-page__question[open] summary span{transform:rotate(45deg)}
+.help-page__question p{margin:-2px 30px 16px 0;color:#77717f;font-size:.81rem;line-height:1.65}
+.help-page__no-results{align-self:start;padding:18px;border-radius:10px;background:#f8f5fc;color:#736a7e;font-size:.86rem}
+.help-page__bottom-cta{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-top:58px;padding:25px 28px;border:1px solid var(--primary-100);border-radius:14px;background:linear-gradient(110deg,var(--primary-50),#fff)}
+.help-page__bottom-cta h2{margin:0 0 4px;color:#302342;font-size:1.15rem}
+.help-page__bottom-cta p{margin:0;color:#7e7687;font-size:.82rem}
+.help-page__bottom-cta>a{display:inline-flex;align-items:center;gap:8px;flex:none;padding:11px 16px;border-radius:9px;background:var(--primary);color:#fff;font-size:.8rem;font-weight:750}
+@media(max-width:900px){.help-page__topics{grid-template-columns:repeat(2,minmax(0,1fr))}.help-page__faq{grid-template-columns:1fr;gap:20px}}
+@media(max-width:560px){.help-page__hero{padding:43px 17px 42px}.help-page__hero p{font-size:.88rem}.help-page__content{padding:26px 14px 50px}.help-page__topics{grid-template-columns:1fr 1fr;gap:9px}.help-page__topic{min-height:205px;padding:15px}.help-page__topic p{font-size:.73rem}.help-page__faq{margin-top:42px}.help-page__bottom-cta{align-items:flex-start;flex-direction:column;margin-top:40px;padding:20px}.help-page__bottom-cta>a{justify-content:center;width:100%}}
+
+/* Rojo y blanco para el Centro de Ayuda, respetando su diseño actual. */
+.help-page{background:#fff;color:#342127}
+.help-page__hero{background:radial-gradient(circle at 88% 5%,var(--primary-light) 0,transparent 27%),linear-gradient(120deg,var(--primary-dark),var(--primary));color:#fff}
+.help-page__hero-inner>span{color:#fff}
+.help-page__hero p{color:#fff}
+.help-page__search{border-color:#fff;background:#fff;color:var(--primary)}
+.help-page__search input{color:#342127}
+.help-page__search input::placeholder{color:#81777a}
+.help-page__topic{border-color:var(--primary-100);background:#fff;box-shadow:0 8px 24px #a623350a}
+.help-page__topic:hover{border-color:var(--primary-200);box-shadow:0 12px 28px #a6233514}
+.help-page__topic-icon{background:var(--primary-50);color:var(--primary)}
+.help-page__topic strong{color:#342127}
+.help-page__topic p{color:#786e70}
+.help-page__topic-action{color:var(--primary)}
+.help-page__faq-heading>span{color:var(--primary)}
+.help-page__faq-heading h2{color:#342127}
+.help-page__faq-heading p{color:#786e70}
+.help-page__question{border-color:var(--primary-100);background:#fff}
+.help-page__question summary{color:#342127}
+.help-page__question summary span{color:var(--primary)}
+.help-page__question[open]{border-color:var(--primary-light)}
+.help-page__question p{color:#786e70}
+.help-page__no-results{background:var(--primary-50);color:#786e70}
+.help-page__bottom-cta{border-color:var(--primary-100);background:linear-gradient(110deg,var(--primary-50),#fff)}
+.help-page__bottom-cta h2{color:#342127}
+.help-page__bottom-cta p{color:#786e70}
+.help-page__bottom-cta>a{background:var(--primary);color:#fff}
+.help-page__bottom-cta>a:hover{background:var(--primary-dark)}

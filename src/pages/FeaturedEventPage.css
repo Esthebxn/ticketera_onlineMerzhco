@@ -1,0 +1,61 @@
+.featured-event-page{min-height:75vh;background:var(--brand-dark)}
+.featured-event-banner{position:relative;display:grid;place-items:center;min-height:260px;padding-top:64px;overflow:hidden;background:var(--brand-dark)}
+.featured-event-banner>img{display:block;width:100%;height:auto;max-height:calc(100vh - 64px);object-fit:contain;object-position:center}
+.featured-event-banner-fallback{display:grid;justify-items:center;gap:12px;padding:90px 24px;color:#fff;text-align:center;font-size:clamp(1.5rem,4vw,3rem);font-weight:800}
+.featured-event-back{display:inline-flex;align-items:center;gap:8px;color:var(--primary);font-weight:700}
+.featured-event-back:hover{color:var(--primary-dark)}
+.featured-event-back--banner{position:absolute;top:82px;left:max(24px,calc((100% - 1240px)/2));z-index:3;padding:10px 14px;border:1px solid #ffffff80;border-radius:999px;background:#101629b8;color:#fff;backdrop-filter:blur(8px)}
+.featured-event-back--banner:hover{background:#fff;color:var(--primary-dark)}
+.featured-event-details{position:relative;isolation:isolate;overflow:hidden;padding:54px 24px 78px;background:var(--brand-dark)}
+.featured-event-backdrop{position:absolute;z-index:-2;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(3px);opacity:.32;transform:scale(1.04)}
+.featured-event-details::before{position:absolute;z-index:-1;inset:0;background:linear-gradient(120deg,color-mix(in srgb, var(--brand-dark) 94.1%, transparent),color-mix(in srgb, var(--brand-dark-accent) 91.0%, transparent) 55%,color-mix(in srgb, var(--brand-dark) 94.9%, transparent));content:""}
+.featured-event-content{width:min(1200px,100%);margin:0 auto}
+.featured-event-heading{padding:8px 0 34px;color:#fff}
+.featured-event-eyebrow{display:inline-block;margin-bottom:10px;color:var(--on-dark-muted);font-size:.75rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.featured-event-heading h1{max-width:900px;margin:0;color:#fff;font-size:clamp(2rem,5vw,3.5rem);line-height:1.05;letter-spacing:-.04em}
+.featured-event-facts{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:22px;color:#e5e0ed}
+.featured-event-facts span{display:inline-flex;align-items:center;gap:8px;font-size:.9rem}
+.featured-event-facts svg{width:18px;height:18px;color:var(--on-dark-muted)}
+.featured-event-ticket-section{padding-top:28px;border-top:1px solid #ffffff25}
+.featured-event-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:19px;color:#fff}
+.featured-event-section-heading>div>span,.featured-event-prices-heading span{color:var(--on-dark-muted);font-size:.66rem;font-weight:850;letter-spacing:.13em}
+.featured-event-section-heading h2{margin:4px 0 0;color:#fff;font-size:1.65rem;letter-spacing:-.025em}
+.featured-event-section-heading>p{margin:0;color:#c9c4d2;font-size:.84rem}
+.featured-event-purchase-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(340px,.9fr);gap:20px;align-items:stretch}
+.featured-event-map-card,.featured-event-prices-card{border:1px solid #ffffff28;border-radius:16px;background:#fff;box-shadow:0 16px 45px #0003}
+.featured-event-map-card{padding:18px}
+.featured-event-map-card h3,.featured-event-prices-heading h3{margin:0;color:#2b2434;font-size:1rem}
+.featured-event-seat-map-image{display:block;width:100%;height:390px;margin-top:12px;object-fit:contain;border-radius:9px;background:#f6f5f7}
+.featured-event-prices-card{display:flex;flex-direction:column;padding:20px}
+.featured-event-prices-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:18px;border-bottom:1px solid #eeeaf2;color:var(--primary)}
+.featured-event-prices-heading>div{display:grid;gap:4px}
+.featured-event-price-table-wrap{overflow-x:auto}
+.featured-event-price-table{width:100%;border-collapse:collapse;text-align:left}
+.featured-event-price-table th{padding:15px 8px;color:#8d8793;font-size:.65rem;letter-spacing:.08em}
+.featured-event-price-table td{padding:16px 8px;border-top:1px solid #efedf1;color:#443d4c;font-size:.88rem;font-weight:650;white-space:nowrap}
+.featured-event-price-table td:last-child{text-align:right;color:#281d39;font-size:1rem}
+.featured-event-zone-dot{display:inline-block;width:9px;height:9px;margin-right:8px;border-radius:50%;background:var(--primary);vertical-align:middle}
+.featured-event-price-footer{display:grid;gap:14px;margin-top:auto;padding-top:18px}
+.featured-event-price-footer>span{color:#89838f;font-size:.72rem}
+.featured-event-buy{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:0 18px;border-radius:10px;background:var(--primary);color:#fff;font-weight:800;transition:background .2s,transform .2s}
+.featured-event-buy:hover{transform:translateY(-1px);background:var(--primary-dark)}
+.featured-event-state{min-height:60vh;display:grid;align-content:center;justify-items:center;gap:12px;padding:110px 24px 50px;background:#f8f6fc;text-align:center}
+.featured-event-state h1{margin:0;color:#211833}
+.featured-event-state p{margin:0 0 8px;color:#77717f}
+@media(max-width:800px){.featured-event-banner{min-height:220px}.featured-event-back--banner{left:16px}.featured-event-details{padding:38px 16px 54px}.featured-event-purchase-layout{grid-template-columns:1fr}.featured-event-seat-map-image{height:320px}.featured-venue-map svg{max-height:340px}}
+@media(max-width:500px){.featured-event-banner{min-height:180px;padding-top:64px}.featured-event-back--banner{top:74px}.featured-event-details{padding:28px 12px 42px}.featured-event-heading{padding-bottom:26px}.featured-event-facts{display:grid;gap:12px}.featured-event-facts span{font-size:.82rem}.featured-event-section-heading{align-items:flex-start;flex-direction:column;gap:7px}.featured-event-section-heading h2{font-size:1.4rem}.featured-event-map-card,.featured-event-prices-card{padding:15px}.featured-event-seat-map-image{height:250px}.featured-venue-map svg{max-height:280px}.featured-event-price-table th{font-size:.6rem}.featured-event-price-table td{padding:13px 6px;font-size:.8rem}}
+
+.featured-event-purchase-layout--single { grid-template-columns: minmax(0, 1fr); max-width: 650px; }
+
+.featured-event-banner__slot {
+  display: block;
+  width: min(100%, 580px);
+  aspect-ratio: 1;
+  background: var(--brand-dark) url('../assets/eventos-disponibles.jpg') no-repeat;
+  background-size: 400% 300%;
+}
+
+.featured-event-pending {
+  margin: 16px 0 0;
+  color: var(--gray-600);
+}

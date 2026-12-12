@@ -1,0 +1,142 @@
+.hero-section {
+  position: relative;
+  z-index: 55;
+  min-height: 400px;
+  background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 100px 20px 60px;
+  overflow: visible;
+  text-align: center;
+}
+
+.hero-content {
+  position: relative;
+  z-index: 2;
+  max-width: 800px;
+  width: 100%;
+}
+
+.hero-heading {
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: #ffffff;
+  margin: 0 0 16px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.hero-subtitle {
+  font-size: 1.15rem;
+  color: rgba(255, 255, 255, 0.85);
+  margin: 0 0 36px;
+  line-height: 1.6;
+  font-weight: 400;
+}
+
+/* Decorative circles */
+.hero-decor-circle {
+  position: absolute;
+  border-radius: 50%;
+  opacity: 0.08;
+  background: #ffffff;
+  pointer-events: none;
+}
+
+.hero-decor-circle--1 {
+  width: 300px;
+  height: 300px;
+  top: -80px;
+  left: -100px;
+}
+
+.hero-decor-circle--2 {
+  width: 200px;
+  height: 200px;
+  bottom: -60px;
+  right: -50px;
+}
+
+.hero-decor-circle--3 {
+  width: 120px;
+  height: 120px;
+  top: 40%;
+  right: 10%;
+}
+
+.hero-decor-circle--4 {
+  width: 80px;
+  height: 80px;
+  bottom: 20%;
+  left: 8%;
+}
+
+.hero-decor-dots {
+  position: absolute;
+  top: 15%;
+  right: 5%;
+  display: grid;
+  grid-template-columns: repeat(4, 8px);
+  gap: 12px;
+  opacity: 0.12;
+  pointer-events: none;
+}
+
+.hero-decor-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ffffff;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .hero-section {
+    min-height: 340px;
+    padding: 80px 16px 48px;
+  }
+
+  .hero-heading {
+    font-size: 1.8rem;
+  }
+
+  .hero-subtitle {
+    font-size: 1rem;
+    margin-bottom: 28px;
+  }
+
+  .hero-decor-circle--1 {
+    width: 180px;
+    height: 180px;
+  }
+
+  .hero-decor-circle--2 {
+    width: 120px;
+    height: 120px;
+  }
+
+  .hero-decor-circle--3,
+  .hero-decor-circle--4 {
+    display: none;
+  }
+
+  .hero-decor-dots {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-section {
+    min-height: 300px;
+    padding: 72px 12px 40px;
+  }
+
+  .hero-heading {
+    font-size: 1.5rem;
+  }
+
+  .hero-subtitle {
+    font-size: 0.9rem;
+  }
+}

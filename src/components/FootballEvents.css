@@ -1,0 +1,149 @@
+.football-events {
+  background: var(--primary-50);
+  padding: 60px 0;
+}
+
+.football-events__container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 20px;
+}
+
+.football-events__header {
+  margin-bottom: 32px;
+}
+
+.football-events__title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 2rem;
+  font-weight: 700;
+  color: var(--brand-dark);
+  margin: 0 0 8px 0;
+}
+
+.football-events__title-icon {
+  color: var(--primary-light);
+}
+
+.football-events__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 24px;
+}
+
+.football-card {
+  background: #fff;
+  border-radius: 12px;
+  border: 1px solid var(--primary-100);
+  padding: 24px;
+  transition: transform 0.3s ease, border-color 0.3s ease;
+}
+
+.football-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--primary-100);
+}
+
+.football-card__teams {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.football-card__team-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--brand-dark);
+  text-align: center;
+  flex: 1;
+}
+
+.football-card__vs {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--primary-light);
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.football-card__info {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
+.football-card__info-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #66535b;
+  font-size: 0.9rem;
+}
+
+.football-card__info-row svg {
+  flex-shrink: 0;
+  color: var(--primary-light);
+}
+
+.football-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--primary-100);
+  padding-top: 16px;
+}
+
+.football-card__price {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--brand-dark);
+}
+
+.football-card__price span {
+  font-size: 0.85rem;
+  color: #66535b;
+  font-weight: 400;
+  margin-left: 4px;
+}
+
+.football-card__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 24px;
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.3s ease;
+}
+
+.football-card__button:hover {
+  background: var(--primary-light);
+}
+
+@media (max-width: 768px) {
+  .football-events {
+    padding: 40px 0;
+  }
+
+  .football-events__title {
+    font-size: 1.5rem;
+  }
+
+  .football-events__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .football-card__team-name {
+    font-size: 1.1rem;
+  }
+}
