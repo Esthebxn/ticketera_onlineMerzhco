@@ -1,0 +1,76 @@
+.banner-editor {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.banner-settings,
+.banner-settings label,
+.banner-image > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.banner-settings { gap: 16px; }
+.banner-settings > div { margin-right: auto; }
+.banner-settings p { margin-top: 5px; font-size: .83rem; }
+.banner-settings label { font-size: .84rem; }
+.admin-shell .banner-settings input[type="number"] { width: 78px; }
+.banner-ad .admin-panel__head { margin: 0; }
+.banner-ad .admin-row-actions button:disabled { opacity: .35; }
+
+.banner-images {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(260px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.banner-image {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-content: start;
+  gap: 11px;
+  padding: 16px;
+  background: var(--soft);
+  border-radius: 12px;
+}
+.banner-image > div:first-child,
+.banner-image .admin-upload-picker,
+.banner-image > label:not(.admin-upload) { width: 100%; }
+.banner-image > div:first-child { font-size: .82rem; }
+.banner-image small { margin-left: auto; }
+.banner-image > .admin-poster {
+  width: 100%;
+  height: auto;
+  aspect-ratio: var(--banner-ratio);
+  margin-inline: auto;
+  object-fit: cover;
+}
+.banner-image[data-fallback] > .admin-poster { object-fit: contain; }
+.banner-image .admin-upload { min-height: 35px; padding: 7px 12px; }
+.banner-image .admin-upload:focus-within { outline: 2px solid var(--red); }
+.banner-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 -6px 20px #171b290a;
+}
+.banner-actions p { font-size: .82rem; }
+.banner-actions p:empty { margin: 0 auto 0 0; }
+
+@media (max-width: 760px) {
+  .banner-images { grid-template-columns: minmax(0, 1fr); }
+  .banner-settings { gap: 10px; }
+  .banner-settings > div { flex-basis: 100%; }
+  .banner-actions p:not(:empty) { flex-basis: 100%; order: -1; }
+  .banner-actions p:empty { display: none; }
+  .banner-actions { padding: 10px; justify-content: space-between; }
+}

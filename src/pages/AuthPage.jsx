@@ -23,7 +23,7 @@ export default function AuthPage() {
       window.localStorage.setItem('merz-user', JSON.stringify(user));
       const returnTo = window.sessionStorage.getItem('merz-return-to');
       window.sessionStorage.removeItem('merz-return-to');
-      const destination = ['/carrito', '/crear-evento'].includes(returnTo) ? returnTo : null;
+      const destination = ['/carrito', '/crear-evento', '/crear-evento/detalles'].includes(returnTo) ? returnTo : null;
       window.location.assign(destination || (user.role === 'admin' ? '/panel-anuncios/' : '/'));
     }).catch((error) => setMessage(error.message)).finally(() => setLoading(false));
   };

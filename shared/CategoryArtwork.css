@@ -1,0 +1,21 @@
+.category-artwork {
+  display: block;
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #efeff4;
+}
+
+.category-artwork > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.category-artwork .category-artwork__backdrop {
+  object-fit: cover;
+  transform: scale(1.18);
+  filter: blur(18px) brightness(.68);
+}

@@ -1,5 +1,11 @@
 export const normalizeSearch = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('es').trim();
 
+export function eventCity(event) {
+  return event.city?.trim() || event.location?.split(',').at(-1).trim() || '';
+}
+
+export { asFootballEvent } from '../../shared/categoryLayout.js';
+
 const seedFeaturedEvents = [
   {
     id: 1,
@@ -192,12 +198,21 @@ const adminData = (() => {
 export const featuredEvents = adminData.events ? adminData.events.filter((event) => event.isFeatured !== false) : seedFeaturedEvents;
 export const otherEvents = adminData.events ? adminData.events.filter((event) => event.isFeatured === false) : seedOtherEvents;
 export const footballEvents = adminData.footballEvents || seedFootballEvents;
-export const siteContent = adminData.content || {
+const defaultContent = {
   heroTitle: 'Encuentra un evento en tu ciudad',
   heroSubtitle: 'Descubre eventos, conciertos y espectáculos cerca de ti',
-  footerDescription: 'Descubre, crea y comparte experiencias inolvidables.',
-  footerCopyright: '© 2026 Merz Publicidad. Todos los derechos reservados.',
+  footerDescription: "Habla, vao'?",
+  footerCopyright: `© ${new Date().getFullYear()}\nTodos los derechos reservados`,
 };
+
+export const siteContent = { ...defaultContent, ...adminData.content };
+// Browsers with the original local demo can still have the old footer saved.
+if (siteContent.footerDescription === 'Descubre, crea y comparte experiencias inolvidables.') {
+  siteContent.footerDescription = defaultContent.footerDescription;
+}
+if (siteContent.footerCopyright === '© 2026 Merz Publicidad. Todos los derechos reservados.') {
+  siteContent.footerCopyright = defaultContent.footerCopyright;
+}
 
 // Helper function to format date
 export const formatDate = (dateString) => {
@@ -207,6 +222,22 @@ export const formatDate = (dateString) => {
   const options = { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric' };
   return date.toLocaleDateString('es-PE', options);
 };
+
+const shortDate = new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const shortTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+
+export function formatEventSchedule(date, time) {
+  if (!date) return 'Fecha por confirmar';
+  const start = new Date(`${String(date).slice(0, 10)}T${time || '12:00'}`);
+  if (Number.isNaN(start.getTime())) return 'Fecha por confirmar';
+  return time ? `${shortDate.format(start)} - ${shortTime.format(start)}` : shortDate.format(start);
+}
+
+export function eventDetailsPath(event, linkToTickets = false) {
+  if (event.type === 'football') return `/partido/${event.id}`;
+  const featured = linkToTickets && (event.isFeatured ?? true);
+  return `/${featured ? 'evento-destacado' : 'evento'}/${event.id}`;
+}
 
 // Helper function to format price
 export const formatPrice = (price, currency = 'S/') => {

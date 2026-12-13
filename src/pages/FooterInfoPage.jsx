@@ -41,6 +41,14 @@ const pages = {
       ['Disponibilidad', 'Los eventos y sus datos pueden cambiar. Revisa la información disponible en la página del evento antes de continuar.'],
     ], action: ['/eventos', 'Ver eventos'],
   },
+  '/libro-de-reclamaciones': {
+    icon: BookOpen, eyebrow: 'AYUDA', title: 'Libro de Reclamaciones',
+    intro: 'El registro de reclamaciones en línea aún no está disponible.',
+    sections: [
+      ['Datos de tu compra', 'Ten a mano el nombre del evento, la fecha de compra y el número de pedido, si lo tienes.'],
+      ['Detalle de la solicitud', 'Anota qué ocurrió y qué solución solicitas. Conserva los comprobantes relacionados con tu pedido.'],
+    ], action: ['/contacto', 'Consultar opciones de contacto'], secondaryAction: ['/ayuda', 'Centro de ayuda'],
+  },
   '/contacto': {
     icon: Mail, eyebrow: 'ESTAMOS PARA AYUDARTE', title: 'Contacto',
     intro: 'Cuéntanos qué necesitas y elige el canal más útil para resolverlo.',

@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Clock3, MapPin, Ticket } from 'lucide-react';
 import AddToCartButton from '../components/AddToCartButton';
 import EventSlotArtwork from '../components/EventSlotArtwork';
@@ -14,18 +15,21 @@ const formatEventDate = (value) => {
 };
 
 export default function FeaturedEventLayout({ event, slot }) {
+  const { state } = useLocation();
+  const [failedPoster, setFailedPoster] = useState(null);
+  const poster = event?.image !== failedPoster ? event?.image : null;
   const title = event?.title || `Espacio disponible ${slot}`;
   const category = event?.category || (event ? 'Evento' : 'Espacio disponible');
   return <div className="featured-event-page">
     <header className="featured-event-banner">
       {slot ? <EventSlotArtwork slot={slot} className="featured-event-banner__slot" />
-        : event?.image ? <img src={event.image} alt={`Afiche de ${title}`} />
+        : poster ? <img src={poster} alt={`Afiche de ${title}`} onError={() => setFailedPoster(poster)} />
         : <div className="featured-event-banner-fallback"><Ticket size={40} /><span>{title}</span></div>}
-      <Link className="featured-event-back featured-event-back--banner" to="/"><ArrowLeft size={17} /> Volver a eventos</Link>
+      <Link className="featured-event-back featured-event-back--banner" to={state?.categoryBack || '/'}><ArrowLeft size={17} /> Volver a eventos</Link>
     </header>
 
     <section className="featured-event-details" aria-label="Información y entradas del evento">
-      {event?.image && <img className="featured-event-backdrop" src={event.image} alt="" aria-hidden="true" />}
+      {poster && <img className="featured-event-backdrop" src={poster} alt="" aria-hidden="true" />}
       <div className="featured-event-content">
         <header className="featured-event-heading">
           <span className="featured-event-eyebrow">{category} · Merz Publicidad</span>

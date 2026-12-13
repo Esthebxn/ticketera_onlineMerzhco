@@ -1,75 +1,88 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, Sparkles, Ticket, X } from 'lucide-react';
-import FeaturedEvents from '../components/FeaturedEvents';
-import { featuredEvents, otherEvents, categories as fallbackCategories, normalizeSearch } from '../services/eventService';
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, CalendarDays, Search, Ticket } from 'lucide-react';
+import EventPagination from '../components/EventPagination';
+import { eventDetailsPath, featuredEvents, formatEventSchedule, formatPrice, otherEvents } from '../services/eventService';
 import { apiRequest } from '../services/api';
 import './EventsPage.css';
 
 const sampleEvents = [...featuredEvents, ...otherEvents];
 
+const PAGE_SIZE = 8;
+
+function EventsPageCard({ event }) {
+  const { search } = useLocation();
+  const { title, image, date, time, category, location, price, currency } = event;
+  return (
+    <article className="events-page__card">
+      <Link to={eventDetailsPath(event)} state={{ catalogSearch: search }} className="events-page__card-link">
+        <span className="events-page__poster">
+          {image ? <img src={image} alt="" loading="lazy" /> : <Ticket size={36} aria-hidden="true" />}
+          <span className="events-page__overlay">
+            <span className="events-page__buy"><Ticket size={17} aria-hidden="true" />Comprar</span>
+          </span>
+        </span>
+        <div className="events-page__meta">
+          <span className="events-page__date">
+            <CalendarDays size={13} aria-hidden="true" />{formatEventSchedule(date, time)}
+          </span>
+          {category && <span className="events-page__category">{category}</span>}
+        </div>
+        <h2 className="events-page__title" title={title}>{title}</h2>
+        {location && <p className="events-page__location" title={location}>{location}</p>}
+        <p className="events-page__price">Desde {formatPrice(price, currency)}</p>
+      </Link>
+    </article>
+  );
+}
+
 export default function EventsPage() {
   const [events, setEvents] = useState(sampleEvents);
-  const [categories, setCategories] = useState(fallbackCategories.filter((category) => category !== 'Todos'));
-  const [query, setQuery] = useState('');
-  const [activeCategory, setActiveCategory] = useState('Todos');
+  const [params, setParams] = useSearchParams();
+  const requestedPage = Number(params.get('pagina'));
+  const pageCount = Math.ceil(events.length / PAGE_SIZE);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+    ? Math.min(requestedPage, Math.max(1, pageCount))
+    : 1;
+  const start = (page - 1) * PAGE_SIZE;
+  const visibleEvents = events.slice(start, start + PAGE_SIZE);
+
+  const changePage = (nextPage) => {
+    const next = new URLSearchParams(params);
+    if (nextPage === 1) next.delete('pagina');
+    else next.set('pagina', String(nextPage));
+    setParams(next);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
 
   useEffect(() => {
     let cancelled = false;
     apiRequest('/api/events').then(({ events }) => {
-      if (!cancelled) setEvents(events);
-    }).catch(() => {});
-    apiRequest('/api/categories').then(({ categories }) => {
-      if (!cancelled) setCategories(categories.map(({ name }) => name));
+      if (!cancelled && Array.isArray(events)) setEvents(events);
     }).catch(() => {});
     return () => { cancelled = true; };
   }, []);
 
-  const filteredEvents = useMemo(() => {
-    const term = normalizeSearch(query);
-    return events.filter((event) => {
-      const matchesCategory = activeCategory === 'Todos' || normalizeSearch(event.category || '') === normalizeSearch(activeCategory);
-      const matchesSearch = normalizeSearch([event.title, event.category, event.location].join(' ')).includes(term);
-      return matchesCategory && matchesSearch;
-    });
-  }, [events, activeCategory, query]);
-
   return (
-    <main className="events-page">
-      <section className="events-page__hero">
-        <div className="events-page__hero-inner">
-          <span className="events-page__eyebrow"><Sparkles size={15} /> ENCUENTRA TU PRÓXIMO PLAN</span>
-          <h1>Todos los eventos, en un solo lugar</h1>
-          <p>Busca conciertos, fiestas, deportes y experiencias cerca de ti.</p>
-          <label className="events-page__search">
-            <Search size={20} aria-hidden="true" />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Buscar eventos, artistas o lugares..." aria-label="Buscar eventos" />
-            {query && <button type="button" onClick={() => setQuery('')} aria-label="Limpiar búsqueda"><X size={18} /></button>}
-          </label>
-        </div>
-      </section>
-
+    <div className="events-page">
       <section className="events-page__catalog" aria-label="Catálogo de eventos">
-        <div className="events-page__filters">
-          <div className="events-page__chips" aria-label="Filtrar por categoría">
-            {['Todos', ...categories].map((category) => normalizeSearch(category) === 'futbol' ? (
-              <Link key={category} className="events-page__chip" to="/futbol">{category}</Link>
-            ) : (
-              <button key={category} type="button" className={activeCategory === category ? 'events-page__chip events-page__chip--active' : 'events-page__chip'} onClick={() => setActiveCategory(category)} aria-pressed={activeCategory === category}>
-                {category === 'Todos' && <Ticket size={15} />}{category}
-              </button>
-            ))}
+        <Link to="/" className="events-page__back">
+          <ArrowLeft size={18} aria-hidden="true" /> VOLVER A INICIO
+        </Link>
+        {events.length ? (
+          <div className="events-page__list">
+            <div className="events-page__grid" aria-live="polite">
+              {visibleEvents.map((event) => (
+                <EventsPageCard key={`${event.type || 'event'}-${event.id}`} event={event} />
+              ))}
+            </div>
+            <EventPagination prefix="events-page" currentPage={page} pageCount={pageCount}
+              onPageChange={changePage} alwaysShow />
           </div>
-          <p className="events-page__count">{filteredEvents.length} {filteredEvents.length === 1 ? 'evento' : 'eventos'}</p>
-        </div>
-
-        {filteredEvents.length ? (
-          <FeaturedEvents key={`${activeCategory}:${query}`} events={filteredEvents} title="Explora eventos" subtitle="Elige tu próximo concierto, partido o experiencia." />
         ) : (
-          <div className="events-page__empty"><span><Search size={22} /></span><h2>No encontramos eventos</h2><p>Prueba con otra búsqueda o selecciona una categoría diferente.</p><button type="button" onClick={() => { setQuery(''); setActiveCategory('Todos'); }}>Ver todos los eventos</button></div>
+          <div className="events-page__empty"><span><Search size={22} /></span><h2>No hay eventos disponibles</h2></div>
         )}
-        <div className="events-page__organizer"><div><strong>¿Organizas un evento?</strong><span>Publícalo en Merz Publicidad y llega a más personas.</span></div><Link to="/crear-evento">Publica tu evento</Link></div>
       </section>
-    </main>
+    </div>
   );
 }

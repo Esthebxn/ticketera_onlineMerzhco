@@ -43,17 +43,17 @@ const MobileMenu = ({ isOpen, onClose, signedIn, onSignOut }) => {
             Eventos
           </Link>
           <Link to="/ayuda" className="mobile-menu__link" onClick={handleLinkClick}>
-            Centro de Ayuda
+            Centro de ayuda
           </Link>
-          <Link to="/crear-evento" className="mobile-menu__link mobile-menu__link--cta" onClick={handleLinkClick}>
+          <Link to="/crear-evento" className="mobile-menu__link" onClick={handleLinkClick}>
             Publica tu evento
+          </Link>
+          <Link to="/registro" className="mobile-menu__link mobile-menu__link--cta" onClick={handleLinkClick}>
+            Registrar
           </Link>
           {signedIn
             ? <button type="button" className="mobile-menu__link" onClick={onSignOut}>Cerrar sesión</button>
-            : <>
-              <Link to="/iniciar-sesion" className="mobile-menu__link" onClick={handleLinkClick}>Iniciar sesión</Link>
-              <Link to="/registro" className="mobile-menu__link" onClick={handleLinkClick}>Crear cuenta</Link>
-            </>}
+            : <Link to="/iniciar-sesion" className="mobile-menu__link" onClick={handleLinkClick}>Iniciar sesión</Link>}
         </nav>
 
         <div className="mobile-menu__footer">

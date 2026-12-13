@@ -2,15 +2,14 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Calendar, Clock, MapPin, Ticket } from 'lucide-react';
 import './EventCard.css';
-import { formatDate, formatPrice } from '../services/eventService';
+import { eventDetailsPath, formatDate, formatPrice } from '../services/eventService';
 import AddToCartButton from './AddToCartButton';
 
 const EventCard = ({ event, linkToTickets = false }) => {
-  const { id, title, image, date, time, category, location, price, currency } = event;
+  const { title, image, date, time, category, location, price, currency } = event;
 
   const formattedPrice = formatPrice(Number(price), currency);
-  const route = event.type === 'football' ? 'partido' : linkToTickets && Boolean(event.isFeatured ?? true) ? 'evento-destacado' : 'evento';
-  const details = `/${route}/${id}`;
+  const details = eventDetailsPath(event, linkToTickets);
 
   return (
     <article className="event-card">

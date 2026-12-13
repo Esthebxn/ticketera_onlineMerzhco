@@ -1,4 +1,4 @@
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clock3, MapPin, ArrowLeft } from 'lucide-react';
 import { featuredEvents, otherEvents, footballEvents, formatDate, formatPrice } from '../services/eventService';
@@ -8,6 +8,10 @@ import { apiRequest } from '../services/api';
 
 export default function EventDetails({ footballOnly = false }) {
   const { id } = useParams();
+  const { state } = useLocation();
+  const backTo = typeof state?.catalogSearch === 'string'
+    ? { pathname: '/eventos', search: state.catalogSearch }
+    : state?.categoryBack || '/';
   const [result, setResult] = useState(null);
   useEffect(() => {
     let cancelled = false;
@@ -24,7 +28,7 @@ export default function EventDetails({ footballOnly = false }) {
     return () => { cancelled = true; };
   }, [id, footballOnly]);
   if (result?.id !== id || result.footballOnly !== footballOnly) return <section className="event-details"><div className="event-details__body">Cargando evento…</div></section>;
-  if (!result.item) return <section className="event-details"><div className="event-details__body"><h1>Evento no encontrado</h1><p>Puede que el evento ya no esté disponible.</p><Link className="event-details__back" to="/">Volver a eventos</Link></div></section>;
+  if (!result.item) return <section className="event-details"><div className="event-details__body"><h1>Evento no encontrado</h1><p>Puede que el evento ya no esté disponible.</p><Link className="event-details__back" to={backTo}>Volver a eventos</Link></div></section>;
   const { item } = result;
   const title = footballOnly ? `${item.homeTeam} vs ${item.awayTeam}` : item.title;
   const location = footballOnly ? [item.stadium, item.city].filter(Boolean).join(', ') : item.location;
@@ -33,7 +37,7 @@ export default function EventDetails({ footballOnly = false }) {
   return <article className="event-details">
     {image && <div className="event-details__image" style={{ backgroundImage: `linear-gradient(90deg, rgba(22,12,39,.75), rgba(22,12,39,.12)), url(${image})` }} />}
     <div className="event-details__body">
-      <Link to="/" className="event-details__back"><ArrowLeft size={17} /> Todos los eventos</Link>
+      <Link to={backTo} className="event-details__back"><ArrowLeft size={17} /> {state?.categoryBack ? 'Volver a eventos' : 'Todos los eventos'}</Link>
       {cartEvent.category && <span className="event-details__tag">{cartEvent.category}</span>}
       <h1>{title}</h1>
       <div className="event-details__facts"><span><CalendarDays />{formatDate(date)}</span>{time && <span><Clock3 />{time}</span>}{location && <span><MapPin />{location}</span>}</div>

@@ -193,8 +193,8 @@ export const footballEvents = adminData.footballEvents || seedFootballEvents;
 export const siteContent = adminData.content || {
   heroTitle: 'Encuentra un evento en tu ciudad',
   heroSubtitle: 'Descubre eventos, conciertos y espectáculos cerca de ti',
-  footerDescription: 'Descubre, crea y comparte experiencias inolvidables.',
-  footerCopyright: '© 2026 Merz Publicidad. Todos los derechos reservados.',
+  footerDescription: "Habla, vao'?",
+  footerCopyright: `© ${new Date().getFullYear()}\nTodos los derechos reservados`,
 };
 
 // Helper function to format date

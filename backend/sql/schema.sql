@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS events (
   price DECIMAL(10,2) NOT NULL DEFAULT 0,
   currency CHAR(3) NOT NULL DEFAULT 'PEN',
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+  is_on_home BOOLEAN NOT NULL DEFAULT FALSE,
   is_published BOOLEAN NOT NULL DEFAULT TRUE,
   created_by BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -58,6 +59,26 @@ CREATE TABLE IF NOT EXISTS events (
   CONSTRAINT fk_events_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
   CONSTRAINT fk_events_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
   INDEX idx_events_date (event_date), INDEX idx_events_featured (is_featured, is_published)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS event_extra_categories (
+  event_id BIGINT UNSIGNED NOT NULL,
+  category_id BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (event_id, category_id),
+  CONSTRAINT fk_extra_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+  CONSTRAINT fk_extra_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS event_inquiries (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  contact_name VARCHAR(120) NOT NULL,
+  contact_phone VARCHAR(30) NOT NULL,
+  contact_email VARCHAR(254) NOT NULL,
+  category VARCHAR(120) NULL,
+  event_date DATE NOT NULL,
+  location VARCHAR(240) NOT NULL,
+  services VARCHAR(512) NOT NULL,
+  accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS event_submissions (

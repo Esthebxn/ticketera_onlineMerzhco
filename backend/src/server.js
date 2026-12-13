@@ -12,6 +12,11 @@ import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { pool, checkDatabase } from './db.js';
 import { requireAuth, requireAdmin } from './auth.js';
+import { publishedEvents, updatePlacement, writeEvent } from './eventCatalog.js';
+import { readBanners, saveBanner } from './banners.js';
+import { pagesWithLayouts, saveCategoryLayout } from './categoryLayout.js';
+import { categoryCards, categoryListings } from '../../shared/categoryLayout.js';
+import { searchMetadata } from './searchCatalog.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.resolve(here, '..', process.env.UPLOAD_DIR || 'uploads');
@@ -87,6 +92,8 @@ app.patch('/api/users/:id/role', requireAuth, requireAdmin, async (req, res) => 
   res.status(204).end();
 });
 
+const validCategorySlug = (slug) => slug && slug.length <= 100 && !['todas', 'todos', 'todas-las-categorias'].includes(slug);
+
 app.get('/api/categories', async (_req, res) => {
   const [rows] = await pool.execute('SELECT id,slug,name FROM categories ORDER BY name');
   res.json({ categories: rows });
@@ -95,6 +102,9 @@ app.post('/api/categories', requireAuth, requireAdmin, async (req, res) => {
   const name = String(req.body.name || '').trim();
   if (name.length < 2 || name.length > 120) return res.status(400).json({ error: 'El nombre de categoría debe tener entre 2 y 120 caracteres.' });
   const slug = slugify(name);
+  if (!validCategorySlug(slug)) {
+    return res.status(400).json({ error: 'Elige un nombre de categoría más específico.' });
+  }
   try {
     const [result] = await pool.execute('INSERT INTO categories (slug,name) VALUES (?,?)', [slug, name]);
     res.status(201).json({ id: result.insertId, slug, name });
@@ -108,15 +118,39 @@ app.delete('/api/categories/:id', requireAuth, requireAdmin, async (req, res) =>
   res.status(204).end();
 });
 
+const allCategoriesPage = { slug: 'todas', name: 'Todas las categorías' };
+
 app.get('/api/category-pages', requireAuth, requireAdmin, async (_req, res) => {
   const [pages] = await pool.execute('SELECT c.id AS categoryId,c.slug,c.name,cp.hero_title AS heroTitle,cp.hero_description AS heroDescription,cp.banner_image AS bannerImage FROM categories c LEFT JOIN category_pages cp ON cp.category_id=c.id ORDER BY c.name');
-  res.json({ pages });
+  res.json({ pages: await pagesWithLayouts(pool, [allCategoriesPage, ...pages]) });
 });
+async function categoryPage(slug) {
+  if (slug === 'todas') return allCategoriesPage;
+  const [pages] = await pool.execute(`SELECT c.id AS categoryId,c.slug,c.name,cp.hero_title AS heroTitle,
+    cp.hero_description AS heroDescription,cp.banner_image AS bannerImage
+    FROM categories c LEFT JOIN category_pages cp ON cp.category_id=c.id WHERE c.slug=? LIMIT 1`, [slug]);
+  if (!pages[0]) throw Object.assign(new Error('Página de categoría no encontrada.'), { status: 404 });
+  return pages[0];
+}
+async function linkedListings(slug, items) {
+  if (!Array.isArray(items) || !items.some((item) => item?.link)) return new Map();
+  const [events, matches] = await Promise.all([
+    publishedEvents({ slug }),
+    slug === 'todas' || slug === 'futbol' ? publishedMatches() : [],
+  ]);
+  return categoryListings(events, matches);
+}
 app.get('/api/category-pages/:slug', async (req, res) => {
-  const [pages] = await pool.execute('SELECT c.id AS categoryId,c.slug,c.name,cp.hero_title AS heroTitle,cp.hero_description AS heroDescription,cp.banner_image AS bannerImage FROM categories c LEFT JOIN category_pages cp ON cp.category_id=c.id WHERE c.slug=? LIMIT 1', [req.params.slug]);
-  if (!pages[0]) return res.status(404).json({ error: 'Página de categoría no encontrada.' });
-  const [events] = await pool.execute("SELECT e.id,e.title,e.image_url AS image,e.seat_map_url AS seatMap,DATE_FORMAT(e.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(e.event_time,'%H:%i') AS time,c.id AS categoryId,c.name AS category,c.slug AS categorySlug,e.location,e.price,e.currency,e.is_featured AS isFeatured FROM events e LEFT JOIN categories c ON c.id=e.category_id WHERE c.id=? AND e.is_published=TRUE ORDER BY e.event_date", [pages[0].categoryId]);
-  res.json({ page: pages[0], events });
+  const [page] = await pagesWithLayouts(pool, [await categoryPage(req.params.slug)]);
+  const listings = await linkedListings(page.slug, page.layout.items);
+  const cards = categoryCards(listings, page.layout);
+  res.json({ page: { ...page, layout: { columns: page.layout.columns } }, cards });
+});
+app.put('/api/category-pages/:slug/layout', requireAuth, requireAdmin, async (req, res) => {
+  const page = await categoryPage(req.params.slug);
+  const listings = await linkedListings(page.slug, req.body?.items);
+  const layout = await saveCategoryLayout(pool, page, listings, req.body);
+  res.json({ layout });
 });
 app.put('/api/category-pages/:categoryId', requireAuth, requireAdmin, async (req, res) => {
   const categoryId = Number(req.params.categoryId);
@@ -130,55 +164,128 @@ app.put('/api/category-pages/:categoryId', requireAuth, requireAdmin, async (req
   res.json({ page: { ...categories[0], categoryId, heroTitle: heroTitle || null, heroDescription: heroDescription || null, bannerImage: bannerImage || null } });
 });
 
+app.get('/api/banners', async (_req, res) => {
+  res.json({ banners: await readBanners(pool) });
+});
+app.put('/api/banners/:placement', requireAuth, requireAdmin, async (req, res) => {
+  res.json({ banner: await saveBanner(pool, req.params.placement, req.body) });
+});
+
+const footerLinks = ['instagramUrl', 'youtubeUrl', 'facebookUrl', 'tiktokUrl', 'complaintsUrl'];
+
 app.get('/api/settings', async (_req, res) => {
   const [rows] = await pool.execute('SELECT setting_value AS value FROM site_settings WHERE setting_key=?', ['public-content']);
-  res.json({ content: rows[0]?.value || {
+  const value = rows[0]?.value;
+  const saved = typeof value === 'string' ? JSON.parse(value) : value;
+  const defaults = {
     heroTitle: 'Encuentra un evento en tu ciudad',
     heroSubtitle: 'Descubre los mejores eventos, conciertos y espectáculos cerca de ti',
-    footerDescription: 'La plataforma de eventos más completa. Descubre, crea y comparte experiencias inolvidables.',
-    footerCopyright: '© 2026 Merz Publicidad. Todos los derechos reservados.',
-  } });
+    footerDescription: "Habla, vao'?",
+    footerCopyright: `© ${new Date().getFullYear()}\nTodos los derechos reservados`,
+  };
+  const content = { ...defaults, ...saved };
+  // Replace the former template copy without changing custom text or writing to the database.
+  if (content.footerDescription === 'La plataforma de eventos más completa. Descubre, crea y comparte experiencias inolvidables.' ||
+      content.footerDescription === 'Descubre, crea y comparte experiencias inolvidables.') {
+    content.footerDescription = defaults.footerDescription;
+  }
+  if (content.footerCopyright === '© 2026 Merz Publicidad. Todos los derechos reservados.') {
+    content.footerCopyright = defaults.footerCopyright;
+  }
+  res.json({ content });
 });
 app.put('/api/settings', requireAuth, requireAdmin, async (req, res) => {
   const allowed = ['heroTitle','heroSubtitle','footerDescription','footerCopyright'];
   const content = Object.fromEntries(allowed.map((key) => [key, String(req.body[key] || '').trim().slice(0, 500)]));
+  for (const key of footerLinks) {
+    const value = String(req.body[key] || '').trim();
+    if (!value) continue;
+    if (value.length > 2048 || !URL.canParse(value) || new URL(value).protocol !== 'https:') {
+      return res.status(400).json({ error: 'Usa enlaces HTTPS válidos en el pie de página.' });
+    }
+    content[key] = value;
+  }
   await pool.execute('INSERT INTO site_settings (setting_key,setting_value) VALUES (?,?) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value)', ['public-content', JSON.stringify(content)]);
   res.json({ content });
 });
 
+app.get('/api/search-catalog', async (_req, res) => {
+  const [events, matches] = await Promise.all([publishedEvents(), publishedMatches()]);
+  const search = await searchMetadata(pool, events, matches);
+  res.set('Cache-Control', 'no-store').json({ events, matches, search });
+});
+
 app.get('/api/events', async (req, res) => {
-  const featured = req.query.featured === 'true';
-  const category = req.query.category;
-  const clauses = ['e.is_published = TRUE'];
-  const params = [];
-  if (featured) clauses.push('e.is_featured = TRUE');
-  if (category) { clauses.push('c.slug = ?'); params.push(String(category)); }
-  const [rows] = await pool.execute(`SELECT e.id,e.title,e.image_url AS image,e.seat_map_url AS seatMap,DATE_FORMAT(e.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(e.event_time,'%H:%i') AS time,c.id AS categoryId,c.name AS category,c.slug AS categorySlug,e.location,e.price,e.currency,e.is_featured AS isFeatured FROM events e LEFT JOIN categories c ON c.id=e.category_id WHERE ${clauses.join(' AND ')} ORDER BY e.event_date`, params);
-  res.json({ events: rows });
+  const events = await publishedEvents({ featured: req.query.featured === 'true', slug: String(req.query.category || '') });
+  res.json({ events });
 });
 app.get('/api/events/:id', async (req, res) => {
-  const [rows] = await pool.execute("SELECT e.id,e.title,e.image_url AS image,e.seat_map_url AS seatMap,DATE_FORMAT(e.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(e.event_time,'%H:%i') AS time,c.id AS categoryId,c.name AS category,c.slug AS categorySlug,e.location,e.price,e.currency,e.is_featured AS isFeatured FROM events e LEFT JOIN categories c ON c.id=e.category_id WHERE e.id=? AND e.is_published=TRUE LIMIT 1", [req.params.id]);
-  if (!rows[0]) return res.status(404).json({ error: 'No encontramos este evento.' });
-  res.json({ event: rows[0] });
+  const [event] = await publishedEvents({ id: req.params.id });
+  if (!event) return res.status(404).json({ error: 'No encontramos este evento.' });
+  res.json({ event });
 });
-app.post('/api/events', requireAuth, requireAdmin, async (req, res) => {
-  const { title, image, seatMap, date, time, categoryId, category, location, price, currency = 'PEN', isFeatured = false, isPublished = true } = req.body;
-  if (!String(title || '').trim() || !date || !String(location || '').trim() || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa el nombre, fecha, lugar y precio válido.' });
-  const resolvedCategoryId = categoryId || (category ? (await pool.execute('SELECT id FROM categories WHERE name=?', [category]))[0][0]?.id : null);
-  const [result] = await pool.execute('INSERT INTO events (title,image_url,seat_map_url,event_date,event_time,category_id,location,price,currency,is_featured,is_published,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', [String(title).trim(), image || null, seatMap || null, date, time || null, resolvedCategoryId || null, String(location).trim(), Number(price), currency, Boolean(isFeatured), Boolean(isPublished), req.user.sub]);
-  res.status(201).json({ id: result.insertId });
-});
-app.put('/api/events/:id', requireAuth, requireAdmin, async (req, res) => {
-  const { title, image, seatMap, date, time, categoryId, category, location, price, currency = 'PEN', isFeatured = false, isPublished = true } = req.body;
-  if (!String(title || '').trim() || !date || !String(location || '').trim() || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa el nombre, fecha, lugar y precio válido.' });
-  const resolvedCategoryId = categoryId || (category ? (await pool.execute('SELECT id FROM categories WHERE name=?', [category]))[0][0]?.id : null);
-  const [result] = await pool.execute('UPDATE events SET title=?,image_url=?,seat_map_url=?,event_date=?,event_time=?,category_id=?,location=?,price=?,currency=?,is_featured=?,is_published=? WHERE id=?', [String(title).trim(), image || null, seatMap || null, date, time || null, resolvedCategoryId || null, String(location).trim(), Number(price), currency, Boolean(isFeatured), Boolean(isPublished), req.params.id]);
-  if (!result.affectedRows) return res.status(404).json({ error: 'Evento no encontrado.' });
-  res.status(204).end();
-});
+async function saveEvent(req, res) {
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const id = await writeEvent(connection, req.body, req.user.sub, req.params.id);
+    await connection.commit();
+    if (req.params.id) return res.status(204).end();
+    res.status(201).json({ id });
+  } catch (error) {
+    await connection.rollback();
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'Revisa las categorías del evento.' });
+    throw error;
+  } finally {
+    connection.release();
+  }
+}
+app.post('/api/events', requireAuth, requireAdmin, saveEvent);
+app.put('/api/events/:id', requireAuth, requireAdmin, saveEvent);
+for (const [path, field] of [['home', 'isOnHome'], ['featured', 'isFeatured']]) {
+  app.patch(`/api/events/:id/${path}`, requireAuth, requireAdmin, async (req, res) => {
+    await updatePlacement(pool, req.params.id, field, req.body?.[field]);
+    res.status(204).end();
+  });
+}
 app.delete('/api/events/:id', requireAuth, requireAdmin, async (req, res) => {
   await pool.execute('DELETE FROM events WHERE id=?', [req.params.id]);
   res.status(204).end();
+});
+
+const inquiryLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, limit: 10,
+  message: { error: 'Has enviado varias solicitudes. Espera unos minutos antes de volver a intentarlo.' },
+});
+
+app.post('/api/event-inquiries', inquiryLimiter, async (req, res) => {
+  const body = req.body ?? {};
+  const text = (field) => typeof body[field] === 'string' ? body[field].trim() : '';
+  const name = text('name');
+  const email = text('email').toLowerCase();
+  const phone = text('phone');
+  const category = text('category');
+  const date = text('date');
+  const location = text('location');
+  const services = body.services ?? [];
+  const parsedDate = new Date(`${date}T00:00:00Z`);
+  if (name.length < 2 || name.length > 120 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      || !/^\+?[\d ()-]{7,30}$/.test(phone) || phone.length > 30 || !/^\d{7,15}$/.test(phone.replace(/\D/g, ''))) {
+    return res.status(400).json({ error: 'Revisa tus nombres, teléfono y correo electrónico.' });
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(parsedDate.getTime()) || parsedDate.toISOString().slice(0, 10) !== date
+      || !location || location.length > 240 || category.length > 120) {
+    return res.status(400).json({ error: 'Revisa la fecha y la ubicación del evento.' });
+  }
+  if (!Array.isArray(services) || services.length > 5 || services.some((service) => typeof service !== 'string' || service.length > 90)) {
+    return res.status(400).json({ error: 'Revisa los servicios seleccionados.' });
+  }
+  if (body.accepted !== true) return res.status(400).json({ error: 'Acepta los términos y la política de privacidad para continuar.' });
+  const [result] = await pool.execute(
+    'INSERT INTO event_inquiries (contact_name, contact_phone, contact_email, category, event_date, location, services) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [name, phone, email, category || null, date, location, [...new Set(services)].join(', ')],
+  );
+  res.status(201).json({ id: result.insertId });
 });
 
 app.get('/api/event-submissions/config', (_req, res) => {
@@ -203,7 +310,9 @@ app.post('/api/event-submissions', requireAuth, async (req, res) => {
     if (!categories[0]) return res.status(400).json({ error: 'La categoría seleccionada ya no existe.' });
     categoryLabel = categories[0].name;
   }
-  if (!categoryLabel || categoryLabel.length > 120) return res.status(400).json({ error: 'Selecciona una categoría o escribe el tipo de evento.' });
+  if (!categoryLabel || categoryLabel.length > 120 || (!categoryId && !validCategorySlug(slugify(categoryLabel)))) {
+    return res.status(400).json({ error: 'Selecciona una categoría o escribe un tipo de evento específico.' });
+  }
   const fee = Number((price * commissionPercent / 100).toFixed(2));
   const status = fee > 0 ? 'awaiting_payment' : 'awaiting_review';
   const [result] = await pool.execute('INSERT INTO event_submissions (user_id,title,category_id,category_label,image_url,seat_map_url,event_date,event_time,location,contact_phone,base_price,commission_amount,currency,status) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [req.user.sub, title, categoryId, categoryLabel, image || null, seatMap || null, date, req.body.time || null, location, contactPhone || null, price, fee, 'PEN', status]);
@@ -211,7 +320,10 @@ app.post('/api/event-submissions', requireAuth, async (req, res) => {
 });
 app.get('/api/event-submissions', requireAuth, requireAdmin, async (_req, res) => {
   const [submissions] = await pool.execute("SELECT s.id,s.title,s.category_label AS category,s.image_url AS image,s.seat_map_url AS seatMap,DATE_FORMAT(s.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(s.event_time,'%H:%i') AS time,s.location,s.contact_phone AS contactPhone,s.base_price AS basePrice,s.commission_amount AS commissionAmount,s.currency,s.status,s.created_at AS createdAt,u.name AS organizerName,u.email AS organizerEmail FROM event_submissions s JOIN users u ON u.id=s.user_id ORDER BY s.created_at DESC");
-  res.json({ submissions });
+  const [inquiries] = await pool.execute(`SELECT id, contact_name AS name, contact_phone AS phone, contact_email AS email,
+    category, DATE_FORMAT(event_date, '%Y-%m-%d') AS date, location, services
+    FROM event_inquiries ORDER BY id DESC`);
+  res.json({ submissions, inquiries });
 });
 app.post('/api/event-submissions/:id/review', requireAuth, requireAdmin, async (req, res) => {
   const { action } = req.body;
@@ -242,7 +354,7 @@ app.post('/api/event-submissions/:id/review', requireAuth, requireAdmin, async (
       categoryId = knownCategory[0]?.id;
       if (!categoryId) {
         const slug = slugify(submission.category_label);
-        await connection.execute('INSERT IGNORE INTO categories (slug,name) VALUES (?,?)', [slug || `evento-${submission.id}`, submission.category_label]);
+        await connection.execute('INSERT IGNORE INTO categories (slug,name) VALUES (?,?)', [validCategorySlug(slug) ? slug : `evento-${submission.id}`, submission.category_label]);
         const [createdCategory] = await connection.execute('SELECT id FROM categories WHERE name=? LIMIT 1', [submission.category_label]);
         categoryId = createdCategory[0]?.id || null;
       }
@@ -257,9 +369,13 @@ app.post('/api/event-submissions/:id/review', requireAuth, requireAdmin, async (
   } finally { connection.release(); }
 });
 
-app.get('/api/football', async (_req, res) => {
+async function publishedMatches() {
   const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency FROM football_matches WHERE is_published=TRUE ORDER BY match_date");
-  res.json({ matches: rows });
+  return rows;
+}
+
+app.get('/api/football', async (_req, res) => {
+  res.json({ matches: await publishedMatches() });
 });
 app.post('/api/football', requireAuth, requireAdmin, async (req, res) => {
   const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
@@ -364,12 +480,29 @@ app.use((error, _req, res, _next) => {
   res.status(status).json({ error: status === 500 ? 'Error interno del servidor.' : error.message });
 });
 
-async function ensureSeatMapColumn() {
-  const [columns] = await pool.execute("SELECT COUNT(*) AS total FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='events' AND COLUMN_NAME='seat_map_url'");
-  if (Number(columns[0]?.total) === 0) await pool.query('ALTER TABLE events ADD COLUMN seat_map_url VARCHAR(500) NULL AFTER image_url');
+async function ensureEventColumns() {
+  const [columns] = await pool.query('SHOW COLUMNS FROM events');
+  const names = new Set(columns.map(({ Field }) => Field));
+  if (!names.has('seat_map_url')) await pool.query('ALTER TABLE events ADD COLUMN seat_map_url VARCHAR(500) NULL AFTER image_url');
+  if (!names.has('is_on_home')) {
+    // Keep the existing selection once. Future carousel and category edits never change it.
+    await pool.query('ALTER TABLE events ADD COLUMN is_on_home BOOLEAN NOT NULL DEFAULT FALSE AFTER is_featured');
+    await pool.query('UPDATE events SET is_on_home=TRUE WHERE is_published=TRUE AND is_featured=TRUE');
+  }
 }
 
 async function ensureEventSubmissionSchema() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS event_inquiries (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    contact_name VARCHAR(120) NOT NULL,
+    contact_phone VARCHAR(30) NOT NULL,
+    contact_email VARCHAR(254) NOT NULL,
+    category VARCHAR(120) NULL,
+    event_date DATE NOT NULL,
+    location VARCHAR(240) NOT NULL,
+    services VARCHAR(512) NOT NULL,
+    accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB`);
   await pool.query(`CREATE TABLE IF NOT EXISTS event_submissions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     user_id BIGINT UNSIGNED NOT NULL,
@@ -399,6 +532,13 @@ async function ensureEventSubmissionSchema() {
 }
 
 async function ensureCategoryPagesSchema() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS event_extra_categories (
+    event_id BIGINT UNSIGNED NOT NULL,
+    category_id BIGINT UNSIGNED NOT NULL,
+    PRIMARY KEY (event_id, category_id),
+    CONSTRAINT fk_extra_event FOREIGN KEY (event_id) REFERENCES events(id) ON DELETE CASCADE,
+    CONSTRAINT fk_extra_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB`);
   await pool.query(`CREATE TABLE IF NOT EXISTS category_pages (
     category_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
     hero_title VARCHAR(180) NULL,
@@ -410,6 +550,6 @@ async function ensureCategoryPagesSchema() {
 }
 
 app.listen(port, '0.0.0.0', async () => {
-  try { await checkDatabase(); await ensureSeatMapColumn(); await ensureEventSubmissionSchema(); await ensureCategoryPagesSchema(); console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`); }
+  try { await checkDatabase(); await ensureEventColumns(); await ensureEventSubmissionSchema(); await ensureCategoryPagesSchema(); console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`); }
   catch (error) { console.error(`API inició, pero no pudo preparar MariaDB: ${error.message}`); }
 });

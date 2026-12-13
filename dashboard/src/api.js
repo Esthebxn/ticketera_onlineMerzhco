@@ -11,6 +11,13 @@ export async function apiRequest(path, options = {}) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const response = await fetch(path, { ...options, headers });
+  if (response.ok && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method)
+    && /^\/api\/(events|event-submissions|football|categories|category-pages|images)(\/|$)/.test(path)
+    && typeof BroadcastChannel !== 'undefined') {
+    const channel = new BroadcastChannel('merz-catalog');
+    channel.postMessage('refresh');
+    channel.close();
+  }
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
   if (!response.ok || data === null) {

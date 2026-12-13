@@ -1,0 +1,211 @@
+.publish-event {
+  --pink: #ff4194;
+  --link: #355cff;
+  padding: calc(var(--navbar-height) + 36px) 20px 40px;
+  background: #efefef;
+  color: #20212b;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.publish-event__form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(100%, 632px);
+  margin-inline: auto;
+}
+
+.publish-event__form h1,
+.publish-event__form h2 {
+  line-height: 1.2;
+  font-weight: 700;
+}
+
+.publish-event__form h1 {
+  margin-bottom: 4px;
+  font-size: 1.5rem;
+}
+
+.publish-event__form h2 {
+  margin-top: 4px;
+  font-size: 1.8rem;
+}
+
+.publish-event__field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.publish-event__field input,
+.publish-event__field select {
+  width: 100%;
+  min-width: 0;
+  height: 48px;
+  padding: 0 18px;
+  border: 1px solid var(--pink);
+  border-radius: 32px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: .9rem;
+}
+
+.publish-event__field input::placeholder {
+  color: inherit;
+  opacity: 1;
+}
+
+.publish-event__select {
+  position: relative;
+}
+
+.publish-event__select select,
+.publish-event__select input {
+  appearance: none;
+  padding-right: 44px;
+}
+
+.publish-event__select select {
+  cursor: pointer;
+}
+
+.publish-event__select input::-webkit-calendar-picker-indicator {
+  opacity: 0;
+  position: absolute;
+  right: 10px;
+  cursor: pointer;
+}
+
+.publish-event__select svg {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--pink);
+  pointer-events: none;
+}
+
+.publish-event__city,
+.publish-event__services {
+  margin-top: 6px;
+}
+
+.publish-event__city small {
+  font-size: .875rem;
+}
+
+.publish-event__services {
+  min-width: 0;
+  border: none;
+}
+
+.publish-event__services legend {
+  margin-bottom: 11px;
+}
+
+.publish-event__service,
+.publish-event__service label {
+  display: flex;
+  align-items: center;
+}
+
+.publish-event__service {
+  flex-wrap: wrap;
+  gap: 0 12px;
+  min-height: 36px;
+  padding-block: 4px;
+}
+
+.publish-event__service label {
+  gap: 8px;
+  cursor: pointer;
+}
+
+.publish-event input[type="checkbox"] {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--pink);
+  vertical-align: middle;
+}
+
+.publish-event__service button,
+.publish-event__terms a {
+  color: var(--link);
+  font-size: .875rem;
+}
+
+.publish-event__service button:hover,
+.publish-event__terms a {
+  text-decoration: underline;
+}
+
+.publish-event__detail {
+  margin: 2px 0 10px 22px;
+  color: #535668;
+  font-size: .9rem;
+}
+
+.publish-event__terms {
+  margin: 5px 0;
+  font-size: .875rem;
+  line-height: 1.7;
+}
+
+.publish-event__terms input {
+  margin-right: 4px;
+}
+
+.publish-event__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 22px;
+  background: var(--pink);
+  border-radius: 32px;
+  color: white;
+  font-size: 1rem;
+  font-weight: 700;
+}
+
+.publish-event__executive {
+  margin-top: 6px;
+  background: #24a46d;
+}
+
+.publish-event__button:hover {
+  filter: brightness(.92);
+}
+
+.publish-event__button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+.publish-event :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+
+.publish-event__error {
+  color: #a11732;
+}
+
+@media (max-width: 520px) {
+  .publish-event {
+    padding: calc(var(--navbar-height) + 24px) 16px 30px;
+  }
+
+  .publish-event__field input,
+  .publish-event__field select {
+    font-size: 1rem;
+  }
+
+  .publish-event__service {
+    font-size: .925rem;
+  }
+}

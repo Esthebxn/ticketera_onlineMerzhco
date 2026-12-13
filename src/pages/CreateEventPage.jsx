@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Check, ImagePlus, MapPin, Ticket } from 'lucide-react';
 import { apiRequest, getAuthToken } from '../services/api';
 import { formatPrice } from '../services/eventService';
@@ -53,8 +53,15 @@ const readDraft = () => {
 
 export default function CreateEventPage() {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const inquiry = state?.inquiry;
   const { addItem, items } = useCart();
-  const [draft, setDraft] = useState(readDraft);
+  const [draft, setDraft] = useState(() => {
+    const saved = readDraft();
+    if (!inquiry) return saved;
+    const { date, location, contactPhone } = inquiry;
+    return { ...saved, date, location, contactPhone };
+  });
   const [categories, setCategories] = useState([]);
   const [commissionPercent, setCommissionPercent] = useState(5);
   const [loadingData, setLoadingData] = useState(true);
@@ -72,12 +79,16 @@ export default function CreateEventPage() {
       .then(([categoryData, config]) => {
         if (cancelled) return;
         setCategories(categoryData.categories);
+        if (inquiry?.category) {
+          const selected = categoryData.categories.find(({ name }) => name === inquiry.category);
+          setDraft((current) => ({ ...current, categoryId: selected ? String(selected.id) : 'other' }));
+        }
         setCommissionPercent(Number(config.commissionPercent) || 0);
       })
       .catch((error) => { if (!cancelled) setMessage(error.message); })
       .finally(() => { if (!cancelled) setLoadingData(false); });
     return () => { cancelled = true; };
-  }, []);
+  }, [inquiry]);
 
   useEffect(() => {
     if (!hasAccount) return undefined;
@@ -110,7 +121,7 @@ export default function CreateEventPage() {
   const change = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
   const openAuth = async (path) => {
     sessionStorage.setItem('merz-event-draft', JSON.stringify(draft));
-    sessionStorage.setItem('merz-return-to', '/crear-evento');
+    sessionStorage.setItem('merz-return-to', '/crear-evento/detalles');
     try { await Promise.all(Object.entries(pendingFiles).filter(([, file]) => file).map(([field, file]) => savePendingUpload(field, file))); }
     catch { setMessage('No se pudieron guardar temporalmente tus imágenes. Vuelve a seleccionarlas después de crear tu cuenta.'); return; }
     navigate(path);

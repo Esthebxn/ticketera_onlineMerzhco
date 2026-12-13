@@ -1,66 +1,110 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Pause, Play } from 'lucide-react';
-import { featuredEvents } from '../services/eventService';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { formatEventSchedule } from '../services/eventService';
+import { nextSlide, slideIndexes } from './sliderNavigation';
 import './EventSlider.css';
 
-export default function EventSlider({ events = featuredEvents }) {
-  const [active, setActive] = useState(0);
-  const [playing, setPlaying] = useState(false);
-  const [hovered, setHovered] = useState(false);
-  const touchStart = useRef(null);
-  const slides = events.slice(0, 8);
-  const move = (direction) => setActive((index) => (index + direction + slides.length) % slides.length);
+const previewMotion = import.meta.env.DEV && import.meta.env.VITE_PREVIEW_CAROUSEL_MOTION === 'true';
 
-  useEffect(() => {
-    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const syncMotion = () => setPlaying(!motion.matches);
-    syncMotion();
-    motion.addEventListener('change', syncMotion);
-    return () => motion.removeEventListener('change', syncMotion);
-  }, []);
-
-  useEffect(() => {
-    if (!playing || hovered || slides.length < 2) return undefined;
-    const timer = window.setTimeout(() => setActive((index) => (index + 1) % slides.length), 6500);
-    return () => window.clearTimeout(timer);
-  }, [active, playing, hovered, slides.length]);
-
-  if (!slides.length) return null;
-  const slideIndex = active % slides.length;
-  const event = slides[slideIndex];
-  return <div className="event-carousel" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)} onFocus={(event) => { if (!event.currentTarget.contains(event.relatedTarget) && !event.target.closest('[data-carousel-playback]')) setPlaying(false); }}>
-    <section className="event-slider" aria-label="Eventos recomendados">
-      <Link className="event-slider__link" to={`/evento-destacado/${event.id}`} aria-label={`Ver evento: ${event.title}`}
-        onTouchStart={(input) => { touchStart.current = input.touches[0].clientX; }}
-        onTouchEnd={(input) => {
-          if (touchStart.current === null || slides.length < 2) return;
-          const distance = input.changedTouches[0].clientX - touchStart.current;
-          touchStart.current = null;
-          if (Math.abs(distance) < 55) return;
-          input.preventDefault();
-          move(distance > 0 ? -1 : 1);
-        }}>
-        {event.image && <img className="event-slider__image" src={event.image} alt="" key={event.id} />}
-      </Link>
-    </section>
-    <Link className="event-slider__copy" to={`/evento-destacado/${event.id}`}>
-      {event.category && <span className="event-slider__category">{event.category}</span>}
-      <h2>{event.title}</h2>
-      <span className="event-slider__action">Ver evento <ArrowRight size={16} /></span>
-    </Link>
-    {slides.length > 1 && (
-      <div className="event-slider__navigation">
-        <div className="event-slider__pagination" role="group" aria-label="Elegir evento">
-          {slides.map((slide, index) => <button key={slide.id} type="button" aria-current={index === slideIndex ? 'true' : undefined} aria-label={`Evento ${index + 1}: ${slide.title}`} onClick={() => setActive(index)} />)}
-        </div>
-        <div className="event-slider__controls">
-          <button onClick={() => move(-1)} aria-label="Evento anterior"><ArrowLeft size={19} /></button>
-          <span className="event-slider__count" aria-live={playing ? 'off' : 'polite'} aria-atomic="true">{slideIndex + 1} / {slides.length}</span>
-          <button onClick={() => move(1)} aria-label="Siguiente evento"><ArrowRight size={19} /></button>
-          <button data-carousel-playback onClick={() => setPlaying(!playing)} aria-label={playing ? 'Pausar carrusel' : 'Reproducir carrusel'}>{playing ? <Pause size={16} /> : <Play size={16} />}</button>
-        </div>
-      </div>
-    )}
+function SlideArtwork({ event, state }) {
+  const [failed, setFailed] = useState(false);
+  const className = `event-slider__image event-slider__image--${state}`;
+  if (event.image && !failed) {
+    return <img className={className} src={event.image} alt="" onError={() => setFailed(true)}
+      fetchPriority={state === 'current' ? 'high' : 'low'} />;
+  }
+  return <div className={`${className} event-slider__fallback`}>
+    <span>{formatEventSchedule(event.date, event.time)}</span>
+    <strong>{event.title}</strong>
+    <span>{event.location}</span>
   </div>;
+}
+
+export default function EventSlider({ events: slides = [] }) {
+  const trackRef = useRef(null);
+  const activeDot = useRef(null);
+  const queuedSteps = useRef(0);
+  const [{ active, previous, direction }, setSlide] = useState({ active: 0, previous: null, direction: 1 });
+  const count = slides.length;
+
+  const slideIndex = count ? active % count : 0;
+
+  useLayoutEffect(() => {
+    const dot = activeDot.current;
+    if (!dot) return;
+    const strip = dot.parentElement;
+    strip.scrollLeft = dot.offsetLeft - (strip.clientWidth - dot.offsetWidth) / 2;
+  }, [slideIndex, count]);
+
+  useLayoutEffect(() => {
+    if (previous === null || previous >= count || previous === slideIndex) return;
+    if (!previewMotion && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const animation = trackRef.current.animate(
+      [
+        { transform: `translate3d(${direction * 100}%, 0, 0)` },
+        { transform: 'translate3d(0, 0, 0)' },
+      ],
+      { duration: 420, easing: 'cubic-bezier(0.12, 0.5, 0.21, 1)' },
+    );
+    animation.onfinish = () => {
+      const step = queuedSteps.current;
+      setSlide(step ? nextSlide(slideIndex, step, count) : { active: slideIndex, previous: null, direction });
+    };
+    return () => {
+      queuedSteps.current = 0;
+      animation.cancel();
+    };
+  }, [slideIndex, previous, direction, count]);
+
+  if (!count) return null;
+  const event = slides[slideIndex];
+  const move = (step, fromDot = false) => {
+    const [running] = trackRef.current.getAnimations();
+    if (running) {
+      // Termina el desplazamiento actual antes de mostrar la última selección.
+      queuedSteps.current = fromDot ? step : (queuedSteps.current + step) % count;
+      running.updatePlaybackRate(4);
+      return;
+    }
+    if (!step) return;
+    setSlide(nextSlide(slideIndex, step, count));
+  };
+
+  return (
+    <section className="event-carousel event-slider" aria-label="Eventos recomendados">
+      <Link className="event-slider__link" to={`/evento-destacado/${event.id}`} aria-label={`Ver evento: ${event.title}`}
+        style={{ '--direction': direction }}>
+        <div className="event-slider__track" ref={trackRef}>
+          {slideIndexes(slideIndex, previous, count).map((index) => {
+            const slide = slides[index];
+            const current = index === slideIndex;
+            const state = current ? 'current' : index === previous ? 'outgoing' : 'preload';
+            return <SlideArtwork key={`${slide.id}:${slide.image}`} event={slide} state={state} />;
+          })}
+        </div>
+      </Link>
+      {count > 1 && (
+        <>
+          <button type="button" className="event-slider__arrow event-slider__arrow--prev"
+            aria-label="Evento anterior" onClick={() => move(-1)}>
+            <ChevronLeft size={28} aria-hidden="true" />
+          </button>
+          <button type="button" className="event-slider__arrow event-slider__arrow--next"
+            aria-label="Siguiente evento" onClick={() => move(1)}>
+            <ChevronRight size={28} aria-hidden="true" />
+          </button>
+          <div className="event-slider__pagination" role="group" aria-label="Elegir evento">
+            {slides.map((slide, index) => (
+              <button key={slide.id} type="button" aria-current={index === slideIndex ? 'true' : undefined}
+                ref={index === slideIndex ? activeDot : null}
+                aria-label={`Evento ${index + 1}: ${slide.title}`} title={slide.title}
+                onClick={() => move(index - slideIndex, true)} />
+            ))}
+          </div>
+        </>
+      )}
+    </section>
+  );
 }

@@ -91,6 +91,17 @@ body {
   overflow-x: hidden;
 }
 
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.app > main {
+  flex: 1 0 auto;
+}
+
 img {
   max-width: 100%;
   height: auto;

@@ -1,16 +1,20 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import HeroSection from '../components/HeroSection';
 import CategoryNav from '../components/CategoryNav';
 import FeaturedEvents from '../components/FeaturedEvents';
+import EventCard from '../components/EventCard';
+import CategoryArtwork from '../../shared/CategoryArtwork';
+import { matchingItems, searchItems } from '../services/eventSearch';
 import EventSlider from '../components/EventSlider';
 import FootballEvents from '../components/FootballEvents';
-import { featuredEvents, otherEvents, footballEvents, normalizeSearch } from '../services/eventService';
+import HomeCollections, { HomeCollection } from '../components/HomeCollections';
+import PromoBanner from '../components/PromoBanner';
+import { bannerDefaults } from '../../shared/bannerDefaults';
+import { eventCity, normalizeSearch } from '../services/eventService';
 import './Home.css';
 import { apiRequest } from '../services/api';
-
-function eventCity(event) {
-  return event.city?.trim() || event.location?.split(',').at(-1).trim() || '';
-}
 
 const dateFilters = [
   ['all', 'Todas las fechas'],
@@ -29,32 +33,49 @@ function dateRange(filter) {
   return [start, day.toISOString().slice(0, 10)];
 }
 
+function SearchResultCard({ event }) {
+  if (event.type !== 'poster') return <EventCard event={event} linkToTickets />;
+  return (
+    <Link className="home__poster-result" to={event.href}>
+      <CategoryArtwork poster={event.poster} />
+      <strong>{event.title}</strong>
+      <span>Ver en {event.category} <ArrowRight size={14} aria-hidden="true" /></span>
+    </Link>
+  );
+}
+
 export default function Home() {
   const [query, setQuery] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [city, setCity] = useState('');
   const [dateFilter, setDateFilter] = useState('all');
-  const [allEvents, setAllEvents] = useState(() => [...featuredEvents, ...otherEvents.map((event) => ({ ...event, isFeatured: false }))]);
-  const [matches, setMatches] = useState(footballEvents);
-  const hasLoadedApiEvents = useRef(false);
+  const [allEvents, setAllEvents] = useState([]);
+  const [eventsStatus, setEventsStatus] = useState('loading');
+  const [matches, setMatches] = useState([]);
+  const [metadata, setMetadata] = useState(null);
+  const refreshSearch = useRef(null);
+  const [banners, setBanners] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     let eventRequestInFlight = false;
+    let pendingRefresh = false;
     const refreshEvents = async () => {
-      if (eventRequestInFlight || document.hidden) return;
+      if (document.hidden || controller.signal.aborted) return;
+      if (eventRequestInFlight) { pendingRefresh = true; return; }
       eventRequestInFlight = true;
       try {
-        const data = await apiRequest('/api/events', { signal: controller.signal, cache: 'no-store' });
+        const data = await apiRequest('/api/search-catalog', { signal: controller.signal, cache: 'no-store' });
         if (controller.signal.aborted) return;
         const freshEvents = Array.from(new Map(data.events.map((event) => [String(event.id), {
           ...event,
           isFeatured: Boolean(event.isFeatured),
           currency: event.currency === 'PEN' ? 'S/' : event.currency,
         }])).values());
-        const firstLoad = !hasLoadedApiEvents.current;
-        hasLoadedApiEvents.current = true;
+        setEventsStatus('ready');
+        setMatches(data.matches);
+        setMetadata(data.search);
         setAllEvents((current) => {
-          if (firstLoad) return freshEvents;
+          if (!current.length) return freshEvents;
           const freshById = new Map(freshEvents.map((event) => [String(event.id), event]));
           const keptIds = new Set();
           const existingEvents = current.flatMap((event) => {
@@ -68,31 +89,46 @@ export default function Home() {
           return [...existingEvents, ...newEvents];
         });
       } catch {
-        // Keep the current list if the API is temporarily unavailable.
+        if (!controller.signal.aborted) setEventsStatus((status) => status === 'ready' ? status : 'error');
       } finally {
         eventRequestInFlight = false;
+        if (pendingRefresh) {
+          pendingRefresh = false;
+          refreshEvents();
+        }
       }
     };
-    const refreshMatches = async () => {
+    refreshSearch.current = refreshEvents;
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('merz-catalog') : null;
+    channel?.addEventListener('message', refreshEvents);
+    let loadingBanners = false;
+    const refreshBanners = async () => {
+      if (loadingBanners || document.hidden) return;
+      loadingBanners = true;
       try {
-        const data = await apiRequest('/api/football', { signal: controller.signal });
-        if (!controller.signal.aborted) setMatches(data.matches);
+        const data = await apiRequest('/api/banners', { signal: controller.signal, cache: 'no-store' });
+        if (!controller.signal.aborted) setBanners(data.banners);
       } catch {
-        // Keep the current list if the API is temporarily unavailable.
+        if (!controller.signal.aborted) setBanners((current) => current ?? bannerDefaults);
+      } finally {
+        loadingBanners = false;
       }
     };
-    refreshEvents();
-    refreshMatches();
-    const refreshTimer = window.setInterval(refreshEvents, 8000);
-    document.addEventListener('visibilitychange', refreshEvents);
-    window.addEventListener('focus', refreshEvents);
-    window.addEventListener('focus', refreshMatches);
+    const refresh = () => {
+      refreshEvents();
+      refreshBanners();
+    };
+    refresh();
+    const refreshTimer = window.setInterval(refresh, 8000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
     return () => {
       controller.abort();
+      channel?.close();
+      refreshSearch.current = null;
       window.clearInterval(refreshTimer);
-      document.removeEventListener('visibilitychange', refreshEvents);
-      window.removeEventListener('focus', refreshEvents);
-      window.removeEventListener('focus', refreshMatches);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
     };
   }, []);
   const term = normalizeSearch(query);
@@ -107,14 +143,23 @@ export default function Home() {
   const matchesDate = ({ date }) => dateFilter === 'all' || Boolean(date && date.slice(0, 10) >= from && date.slice(0, 10) <= to);
   const datedEvents = cityEvents.filter(matchesDate);
   const datedMatches = cityMatches.filter(matchesDate);
-  const events = datedEvents.filter((event) => normalizeSearch([event.title, event.category, event.location, event.city].join(' ')).includes(term));
-  const visibleMatches = datedMatches.filter((match) => normalizeSearch([match.homeTeam, 'vs', match.awayTeam, match.stadium, match.city, 'Fútbol'].join(' ')).includes(term));
-  const showEmptySlots = !term && !selectedCity && dateFilter === 'all';
+  const items = searchTerm || term ? searchItems(datedEvents, datedMatches, metadata, !selectedCity && dateFilter === 'all') : [];
+  const results = matchingItems(items, term);
+  const events = term ? results.filter((item) => item.type !== 'football') : datedEvents.filter((event) => event.isOnHome === true);
+  const visibleMatches = term ? results.filter((item) => item.type === 'football') : datedMatches;
+  const emptyMessage = eventsStatus === 'loading' ? 'Cargando eventos…'
+    : eventsStatus === 'error' ? 'No se pudieron cargar los eventos. Volveremos a intentarlo en unos segundos.'
+    : term || selectedCity || dateFilter !== 'all' ? 'No encontramos eventos con estos filtros.'
+    : 'Por ahora no hay eventos en inicio.';
 
   return <div className="home">
-    <HeroSection search={{ onSearch: setQuery, searchTerm, setSearchTerm, cities, city: selectedCity, onCityChange: setCity, events: datedEvents, matches: datedMatches }} />
-    <CategoryNav onReset={() => { setCity(''); setQuery(''); setSearchTerm(''); setDateFilter('all'); }} />
-    {!term && <EventSlider events={cityEvents.filter((event) => event.isFeatured !== false)} />}
+    <HeroSection search={{ onSearch: setQuery, searchTerm, setSearchTerm, cities, city: selectedCity, onCityChange: setCity,
+      items, status: eventsStatus, onRefresh: () => refreshSearch.current?.() }} />
+    <CategoryNav />
+    {!term && <>
+      <EventSlider events={cityEvents.filter((event) => event.isFeatured !== false)} />
+      <PromoBanner placement="top" config={banners?.top} />
+    </>}
     <div className="home__date-filters" role="group" aria-label="Filtrar por fecha">
       {dateFilters.map(([value, label]) => (
         <button key={value} type="button" aria-pressed={dateFilter === value} onClick={() => setDateFilter(value)}>{label}</button>
@@ -122,12 +167,22 @@ export default function Home() {
     </div>
     {term ? (
       <>
-        {events.length > 0 && <FeaturedEvents key={`${term}:${selectedCity}:${dateFilter}`} events={events} title="Resultados de búsqueda" subtitle="" pageSize={8} linkToTickets gallery />}
+        {events.length > 0 && <FeaturedEvents key={`${term}:${selectedCity}:${dateFilter}`} events={events} title="Resultados de búsqueda" subtitle="" pageSize={8} cardComponent={SearchResultCard} gallery />}
         {visibleMatches.length > 0 && <FootballEvents events={visibleMatches} />}
+        {!events.length && !visibleMatches.length && <p className="home__empty" role="status">{emptyMessage}</p>}
       </>
     ) : (
-      (events.length > 0 || showEmptySlots) && <FeaturedEvents key={`${selectedCity}:${dateFilter}`} events={events} title="Más eventos" subtitle="" pageSize={20} fillEmptySlots={showEmptySlots} linkToTickets gallery />
+      <div className="home__events">
+        <HomeCollection key={`${selectedCity}:${dateFilter}`} items={events} title="Eventos" pageSize={20} showPagination />
+        {events.length > 0 || visibleMatches.length > 0 ? (
+          <>
+            <PromoBanner placement="middle" config={banners?.middle} />
+            <HomeCollections events={events} matches={visibleMatches} />
+          </>
+        ) : <p className="home__empty" role="status">{emptyMessage}</p>}
+        <Link className="home__more-events" to="/eventos">VER MÁS <ArrowRight size={18} aria-hidden="true" /></Link>
+        <PromoBanner placement="giveaway" config={banners?.giveaway} />
+      </div>
     )}
-    {!showEmptySlots && events.length === 0 && visibleMatches.length === 0 && <p className="home__empty" role="status">No encontramos eventos con estos filtros.</p>}
   </div>;
 }

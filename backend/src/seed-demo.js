@@ -22,7 +22,7 @@ try {
   if (!Number(eventCount.count)) {
     for (const [title,image,date,time,slug,location,price,isFeatured] of events) {
       const [[category]] = await pool.execute('SELECT id FROM categories WHERE slug=?', [slug]);
-      await pool.execute('INSERT INTO events (title,image_url,event_date,event_time,category_id,location,price,currency,is_featured) VALUES (?,?,?,?,?,?,?,?,?)', [title,image,date,time,category?.id || null,location,price,'PEN',isFeatured]);
+      await pool.execute('INSERT INTO events (title,image_url,event_date,event_time,category_id,location,price,currency,is_featured,is_on_home) VALUES (?,?,?,?,?,?,?,?,?,TRUE)', [title,image,date,time,category?.id || null,location,price,'PEN',isFeatured]);
     }
   }
   const [[matchCount]] = await pool.query('SELECT COUNT(*) AS count FROM football_matches');

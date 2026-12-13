@@ -1,51 +1,124 @@
-import { Link, useParams } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CalendarDays } from 'lucide-react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, ChevronDown } from 'lucide-react';
 import FeaturedEvents from '../components/FeaturedEvents';
-import CategoryNav from '../components/CategoryNav';
-import { categories, normalizeSearch } from '../services/eventService';
-import './CategoryPage.css';
+import CatalogCard from '../components/CatalogCard';
 import { apiRequest } from '../services/api';
+import { eventCity, normalizeSearch } from '../services/eventService';
+import { defaultLayout, categoryPageSize } from '../../shared/categoryLayout';
+import CategoryArtwork from '../../shared/CategoryArtwork';
+import './CategoryPage.css';
 
-export default function CategoryPage() {
-  const { categoryId } = useParams();
-  return <CategoryContent key={categoryId} categoryId={categoryId} />;
+function CategoryCard({ event }) {
+  const artwork = <CategoryArtwork poster={event.poster} />;
+  return event.type === 'poster'
+    ? <div className="category-page__poster" id={'afiche-' + event.id}>{artwork}</div>
+    : <CatalogCard event={event} linkToTickets>{artwork}</CatalogCard>;
 }
 
-function CategoryContent({ categoryId }) {
+function CategoryCover({ src }) {
+  const [wide, setWide] = useState(false);
+  return (
+    <img alt="" src={src} className="category-page__cover" hidden={!wide}
+      onLoad={({ currentTarget }) => setWide(currentTarget.naturalWidth > currentTarget.naturalHeight)} />
+  );
+}
+
+export default function CategoryPage() {
+  const { categoryId = 'futbol' } = useParams();
+  return <CategoryContent key={categoryId} slug={categoryId} />;
+}
+
+function CategoryContent({ slug }) {
+  const [params, setParams] = useSearchParams();
   const [result, setResult] = useState(null);
   const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    let cancelled = false;
-    apiRequest(`/api/category-pages/${encodeURIComponent(categoryId)}`).then((data) => {
-      if (!cancelled) setResult(data);
-    }).catch((error) => {
-      if (!cancelled) setResult({ error });
-    });
-    return () => { cancelled = true; };
-  }, [categoryId, attempt]);
+    const controller = new AbortController();
+    let loading = false;
+    const refresh = async () => {
+      if (loading || document.hidden) return;
+      loading = true;
+      try {
+        const { page, cards = [] } = await apiRequest(`/api/category-pages/${encodeURIComponent(slug)}`, {
+          signal: controller.signal, cache: 'no-store',
+        });
+        if (!controller.signal.aborted) setResult({ page, cards });
+      } catch (error) {
+        if (!controller.signal.aborted) setResult((last) => error.status === 404 || !last?.page ? { error } : last);
+      } finally {
+        loading = false;
+      }
+    };
+    refresh();
+    const timer = window.setInterval(refresh, 8000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [slug, attempt]);
 
-  const { page = {}, events = [], error } = result ?? {};
-  const category = page.name || categories.find((name) => normalizeSearch(name).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') === categoryId);
-  const retry = () => { setResult(null); setAttempt((current) => current + 1); };
+  const { page, cards = [], error } = result ?? {};
+  const { hash } = useLocation();
+  const loaded = Boolean(page);
+  useEffect(() => {
+    if (loaded && /^#afiche-\d+$/.test(hash)) {
+      document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
+  }, [hash, loaded]);
+  const layout = page?.layout ?? defaultLayout;
+  const cities = Array.from(new Map(cards.map(eventCity).filter(Boolean).map((name) =>
+    [normalizeSearch(name), name])), ([key, label]) => ({ key, label })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
+  const city = cities.find(({ key }) => key === normalizeSearch(params.get('ciudad') || ''));
+  const events = city ? cards.filter((event) => normalizeSearch(eventCity(event)) === city.key) : cards;
+  const pageNumber = Number(params.get('pagina'));
+  const current = Number.isSafeInteger(pageNumber) && pageNumber > 0 ? pageNumber : 1;
+  const changeFilter = (cityKey, nextPage) => {
+    const next = new URLSearchParams();
+    if (cityKey) next.set('ciudad', cityKey);
+    if (nextPage > 1) next.set('pagina', String(nextPage));
+    setParams(next);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
 
-  return <main className="category-page">
-    <header className="category-page__hero">
-      {page.bannerImage && <img className="category-page__banner" src={page.bannerImage} alt="" aria-hidden="true" />}
-      <div className="category-page__hero-content">
-      <Link to="/" className="category-page__back"><ArrowLeft size={17} /> Todas las categorías</Link>
-      <span><CalendarDays size={17} /> DESCUBRE EXPERIENCIAS</span>
-      <h1>{page.heroTitle || category || 'Eventos por categoría'}</h1>
-      {page.heroDescription && <p>{page.heroDescription}</p>}
-      </div>
-    </header>
-    <CategoryNav activeCategory={categoryId} />
-    {!result ? <p className="category-page__empty" role="status">Cargando eventos…</p>
-      : error ? <section className="category-page__empty">
-        <h2>{error.status === 404 ? 'Categoría no encontrada' : 'No se pudieron cargar los eventos'}</h2>
-        {error.status === 404 ? <Link to="/eventos">Explorar eventos</Link> : <button type="button" onClick={retry}>Volver a intentar</button>}
+  return (
+    <div className="category-page">
+      <section className="category-page__content" aria-label={page?.heroTitle || page?.name || 'Eventos'}
+        style={{ '--category-columns': layout.columns }}>
+        <header className="category-page__heading">
+          <Link to="/" className="category-page__back"><ArrowLeft size={17} aria-hidden="true" /> Regresar al inicio</Link>
+          {page && cities.length > 0 && (
+            <label className="category-page__city">
+              {city?.label || 'Todas las ciudades'}<ChevronDown size={18} aria-hidden="true" />
+              <select aria-label="Filtrar por ciudad" value={city?.key || ''} onChange={(e) => changeFilter(e.target.value, 1)}>
+                <option value="">Todas las ciudades</option>
+                {cities.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+              </select>
+            </label>
+          )}
+        </header>
+        {!result && <p className="category-page__empty" role="status">Cargando eventos…</p>}
+        {error && <section className="category-page__empty" role="alert">
+          <h1>{error.status === 404 ? 'Categoría no encontrada' : 'No se pudieron cargar los eventos'}</h1>
+          {error.status === 404 ? <Link to="/categoria/todas">Todas las categorías</Link>
+            : <button type="button" onClick={() => { setResult(null); setAttempt((value) => value + 1); }}>Volver a intentar</button>}
+        </section>}
+        {page && <>
+          {page.heroDescription && <p className="category-page__description">{page.heroDescription}</p>}
+          {page.bannerImage && <CategoryCover key={page.bannerImage} src={page.bannerImage} />}
+          {events.length > 0
+            ? <FeaturedEvents events={events} title="" subtitle="" pageSize={categoryPageSize} page={current}
+                onPageChange={(next) => changeFilter(city?.key, next)} cardComponent={CategoryCard} catalog />
+            : <section className="category-page__empty" role="status">
+                <h2>{slug === 'todas' ? 'Aún no hay publicaciones' : `Aún no hay publicaciones en ${page.name}`}</h2>
+              </section>}
+        </>}
       </section>
-      : events.length ? <FeaturedEvents events={events} title={`Eventos de ${category}`} subtitle="" pageSize={20} linkToTickets gallery />
-      : <section className="category-page__empty"><h2>Aún no hay eventos en {category}</h2><Link to="/eventos">Explorar eventos</Link></section>}
-  </main>;
+    </div>
+  );
 }
