@@ -12,7 +12,7 @@ npm.cmd run dev --prefix dashboard
 npm.cmd run dev --prefix backend
 ```
 
-Abre la dirección que Vite imprima para la web pública y agrega `/panel-anuncios/` para entrar al panel. En la configuración normal, el sitio es `http://localhost:5173` y el panel `http://localhost:5173/panel-anuncios/`. El API responde en `http://localhost:4000/api/health`.
+Abre `http://localhost:5173` para la web y `http://localhost:5173/panel-anuncios/` para el panel. La API responde en `http://localhost:4000/api/health`. Vite reserva el puerto 5173 para la web y el 5175 para el panel. Si ya están ocupados, comprueba si los servicios ya están en marcha antes de iniciar otra copia.
 
 ## Base de datos
 
@@ -22,22 +22,30 @@ La base local se llama `Merz_anuncios`. El API usa el usuario local `merz_app`; 
 
 El panel está en `dashboard/` y cuenta con su propio proyecto Vite. Las imágenes cargadas quedan en `backend/uploads` y sus metadatos en MySQL.
 
+La web y el panel cargan los fondos de las tarjetas desde `/uploads/`. Al arrancar, la API copia los tres fondos predeterminados que falten en la carpeta de subida y conserva los archivos existentes. Las fotos elegidas para cada tarjeta tienen prioridad.
+
 Registro, inicio de sesión y pedidos pendientes usan la base de datos. Para cobrar de verdad aún falta integrar una pasarela de pago.
 
 ### Publicación en portada
 
 - **Colecciones** permite editar partidos y eventos. Cada fila muestra las primeras cuatro tarjetas activas que coincidan con los filtros. Los partidos y los eventos de fútbol y deportes aparecen en la primera fila. El resto aparece en **Otros eventos**.
-- **Categorías** permite crear, renombrar y ocultar botones del menú. Cambiar el nombre conserva el enlace y ocultar el botón conserva la página.
-- **Catálogo de eventos** controla las tarjetas de **Eventos** en la portada. El catálogo y las dos filas de colecciones se muestran sin paginación.
+- **Categorías** muestra un botón **Ver contenido** por categoría. Abre el editor en otra pestaña. **Crear evento** y **Publicar evento** añaden la tarjeta a la sección elegida, incluso sin afiche. Para agregar, editar, ordenar o quitar tarjetas manualmente, pulsa **Guardar y publicar** después de los cambios. El interruptor de cada categoría controla su visibilidad en el menú.
+- **Home Collection** permite editar las tarjetas de **Eventos** y añadir otras al final de la misma sección, sin paginación. Cada tarjeta tiene su propia fecha, hora, sección, título, descripción, precio «Desde» en soles e imagen. Editar una tarjeta vinculada a un evento compartido conserva la ficha y el precio de compra originales. Las tarjetas nuevas tienen su propia ficha y solo se listan en esta sección.
 - **Slider** permite activar los afiches del carrusel. Si falta una imagen se muestran el título, la fecha y el lugar.
 
-La visibilidad de cada sección se guarda por separado. Al editar los datos de un evento cambian en todos los lugares donde esté publicado. Los afiches de las páginas de categoría y los banners guardados siguen disponibles en la web.
+La visibilidad de cada sección se guarda por separado. Los afiches de las páginas de categoría y los banners guardados siguen disponibles en la web.
 
 Con dos o más eventos, el carrusel avanza cada 5 segundos y vuelve al primero al terminar. El botón de la esquina inferior derecha permite pausar o reanudar el recorrido. Al cambiar de pestaña se detiene hasta que vuelvas. Si tienes activada la opción de reducir movimiento, puedes iniciar el recorrido con el botón de reproducción.
 
+### Página independiente de eventos
+
+En **Página /eventos** del panel, usa **Nuevo evento** para publicar una tarjeta exclusiva de `/eventos`. El nombre de categoría es una etiqueta de texto opcional. Estas publicaciones quedan fuera del buscador, las categorías, el slider y las colecciones de inicio.
+
+Cada página admite diez eventos visibles en orden de publicación. El evento 11 abre la página 2 y el 21 abre la página 3. Al ocultar una tarjeta, la lista se reajusta. Puedes compartir una página con un enlace como `/eventos?pagina=2`.
+
 ### Buscador de inicio
 
-Cada evento o partido publicado entra automáticamente en el buscador, aunque esté fuera del inicio y del carrusel. Las sugerencias y los resultados reconocen palabras del título, lugar, ciudad, categorías y descripciones de los afiches vinculados. Para encontrar a un artista, incluye su nombre en el título del evento o en la descripción del afiche.
+Cada evento o partido del catálogo general entra automáticamente en el buscador, aunque esté fuera del inicio y del carrusel. Las sugerencias y los resultados reconocen palabras del título, lugar, ciudad, categorías y descripciones de los afiches vinculados. Para encontrar a un artista, incluye su nombre en el título del evento o en la descripción del afiche.
 
 Los afiches sin evento se buscan por descripción y categoría, y abren la imagen en su sección. Como carecen de fecha y ciudad, se muestran al buscar con **Todas las fechas** y **Todas las ciudades**.
 

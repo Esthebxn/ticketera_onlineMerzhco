@@ -12,6 +12,7 @@ import EventLink from '../components/EventLink';
 import EventSlider from '../components/EventSlider';
 import FootballEvents from '../components/FootballEvents';
 import HomeCollections, { HomeCollection } from '../components/HomeCollections';
+import { homeEventCard } from '../../shared/homeCollections';
 import PromoBanner from '../components/PromoBanner';
 import { bannerDefaults } from '../../shared/bannerDefaults';
 import { eventCity, normalizeSearch } from '../services/eventService';
@@ -57,6 +58,7 @@ export default function Home() {
     if (suggestion) navigate(suggestion.href, { state: { homeSearch: next.toString() } });
   };
   const [allEvents, setAllEvents] = useState([]);
+  const [homeCards, setHomeCards] = useState([]);
   const [eventsStatus, setEventsStatus] = useState('loading');
   const [matches, setMatches] = useState([]);
   const [metadata, setMetadata] = useState(null);
@@ -79,6 +81,7 @@ export default function Home() {
           currency: event.currency === 'PEN' ? 'S/' : event.currency,
         }])).values());
         setEventsStatus('ready');
+        setHomeCards(data.homeCards ?? freshEvents.filter((event) => event.isOnHome));
         setMatches(data.matches);
         setMetadata(data.search);
         setAllEvents((current) => {
@@ -152,7 +155,9 @@ export default function Home() {
   const datedMatches = cityMatches.filter(matchesDate);
   const items = searchTerm || term ? searchItems(datedEvents, datedMatches, metadata, !selectedCity && dateFilter === 'all') : [];
   const results = matchingItems(items, term);
-  const events = term ? results.filter((item) => item.type !== 'football') : datedEvents.filter((event) => event.isOnHome === true);
+  const events = term ? results.filter((item) => item.type !== 'football')
+    : homeCards.filter((event) => !selectedCity || normalizeSearch(eventCity(event)) === selectedCity)
+      .map((event) => homeEventCard(event)).filter(matchesDate);
   const collectionEvents = datedEvents.filter((event) => event.isInCollections ?? event.isOnHome);
   const visibleMatches = term ? results.filter((item) => item.type === 'football') : datedMatches.filter((match) => match.isInCollections !== false);
   const emptyMessage = eventsStatus === 'loading' ? 'Cargando eventos…'

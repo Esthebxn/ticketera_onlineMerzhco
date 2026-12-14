@@ -11,6 +11,7 @@ import CategoryArtwork from '../../shared/CategoryArtwork';
 import './CategoryPage.css';
 
 function CategoryCard({ event }) {
+  if (!event.poster) return <CatalogCard event={event} linkToTickets />;
   const artwork = <CategoryArtwork poster={event.poster} />;
   return event.type === 'poster'
     ? <div className="category-page__poster" id={'afiche-' + event.id}>{artwork}</div>
@@ -38,9 +39,15 @@ function CategoryContent({ slug }) {
   useEffect(() => {
     const controller = new AbortController();
     let loading = false;
+    let pending = false;
     const refresh = async () => {
-      if (loading || document.hidden) return;
+      if (document.hidden || controller.signal.aborted) return;
+      if (loading) {
+        pending = true;
+        return;
+      }
       loading = true;
+      pending = false;
       try {
         const { page, cards = [] } = await apiRequest(`/api/category-pages/${encodeURIComponent(slug)}`, {
           signal: controller.signal, cache: 'no-store',
@@ -50,14 +57,18 @@ function CategoryContent({ slug }) {
         if (!controller.signal.aborted) setResult((last) => error.status === 404 || !last?.page ? { error } : last);
       } finally {
         loading = false;
+        if (pending) refresh();
       }
     };
     refresh();
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('merz-catalog') : null;
+    channel?.addEventListener('message', refresh);
     const timer = window.setInterval(refresh, 8000);
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     return () => {
       controller.abort();
+      channel?.close();
       window.clearInterval(timer);
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);

@@ -53,14 +53,19 @@ CREATE TABLE IF NOT EXISTS events (
   currency CHAR(3) NOT NULL DEFAULT 'PEN',
   is_featured BOOLEAN NOT NULL DEFAULT FALSE,
   is_on_home BOOLEAN NOT NULL DEFAULT FALSE,
+  home_card JSON NULL,
+  is_home_only BOOLEAN NOT NULL DEFAULT FALSE,
   is_in_collections BOOLEAN NOT NULL DEFAULT FALSE,
+  is_page_event BOOLEAN NOT NULL DEFAULT FALSE,
+  page_category VARCHAR(120) NULL,
   is_published BOOLEAN NOT NULL DEFAULT TRUE,
   created_by BIGINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_events_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE SET NULL,
   CONSTRAINT fk_events_user FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL,
-  INDEX idx_events_date (event_date), INDEX idx_events_featured (is_featured, is_published)
+  INDEX idx_events_date (event_date), INDEX idx_events_featured (is_featured, is_published),
+  INDEX idx_events_page (is_page_event, is_published, id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS event_extra_categories (

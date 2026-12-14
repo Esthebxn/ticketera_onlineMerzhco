@@ -120,7 +120,7 @@
 }
 
 .catalog-card__slot {
-  background: url('../assets/eventos-disponibles.jpg') no-repeat;
+  background-repeat: no-repeat;
   background-size: 400% 300%;
 }
 

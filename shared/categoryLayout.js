@@ -19,10 +19,20 @@ export function categoryListings(events, matches = []) {
   return new Map([...events, ...matches.map(asFootballEvent)].map((card) => [cardKey(card), card]));
 }
 
+// A card created with its event follows the event image until a custom poster is chosen.
+export function appendListing(layout, link) {
+  if (layout.items.some((item) => item.link === link)) return layout;
+  return { ...layout, items: [...layout.items, { ...emptyPoster, format: 'square', link }] };
+}
+
 // Category membership alone never publishes artwork. An unlinked poster has no ticket action.
 export function categoryCards(listings, layout = defaultLayout) {
   return layout.items.filter((poster) => !poster.link || listings.has(poster.link))
-    .map((poster, index) => poster.link
-      ? { ...listings.get(poster.link), image: poster.image, poster }
-      : { type: 'poster', id: index, poster });
+    .map((poster, index) => {
+      if (!poster.link) return { type: 'poster', id: index, poster };
+      const event = listings.get(poster.link);
+      const image = poster.image || event.image;
+      if (!image) return event;
+      return { ...event, image, poster: { ...poster, image, alt: poster.alt || event.title } };
+    });
 }

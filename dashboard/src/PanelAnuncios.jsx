@@ -2,13 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays, Tags, Images, Plus, Pencil, Check, Menu, LogOut, PanelLeft, ChevronRight,
-  ArrowRight, Upload, X, Search, RefreshCw, LayoutGrid, Trophy,
+  ArrowRight, Upload, X, Search, RefreshCw, LayoutGrid, Trophy, Files,
+  ArrowLeft, ArrowUpRight,
 } from 'lucide-react';
 import { Brand, Empty, Heading, LocalUploadPicker, Poster, SearchResults, SearchBox, ViewSite } from './AdminUI';
 import { clean, dateLabel, price } from './format';
 import { apiRequest, getPanelToken, localPanelAccess } from './api';
-import { cardKey } from '../../shared/categoryLayout';
-import { groupHomeCollections } from '../../shared/homeCollections';
+import { appendListing, cardKey } from '../../shared/categoryLayout';
+import { groupHomeCollections, homeEventCard } from '../../shared/homeCollections';
+import { defaultAdminImageMB, imageExtensions, imageFormatError, imageSizeError } from '../../shared/imageUpload';
+import CategoryGridEditor from './CategoryGridEditor';
+import { HomeCardsPanel, HomeCardEditor } from './HomeCardsPanel';
 import './PanelAnuncios.css';
 
 const publicSiteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL || (
@@ -18,13 +22,15 @@ const navItems = [
   { id: 'collections', label: 'Colecciones', icon: LayoutGrid, field: 'isInCollections', path: 'collections',
     description: 'Cada fila muestra las primeras cuatro tarjetas activas que coincidan con los filtros. La categoría principal determina la fila.' },
   { id: 'categories', label: 'Categorías', icon: Tags, field: 'isInNav' },
-  { id: 'homeEvents', label: 'Catálogo de eventos', icon: CalendarDays, field: 'isOnHome', path: 'home',
-    description: 'Elige las tarjetas de la sección «Eventos» de inicio. Cada tarjeta se puede mostrar también en Colecciones y en el Slider.' },
+  { id: 'homeEvents', label: 'Home Collection', icon: CalendarDays },
   { id: 'slider', label: 'Slider', icon: Images, field: 'isFeatured', path: 'featured',
     description: 'Elige los afiches del carrusel de inicio. Usa una imagen horizontal para aprovechar el ancho del slider.' },
+  { id: 'pageEvents', label: 'Página /eventos', icon: Files, field: 'isPublished', path: 'visibility',
+    description: 'Estos eventos solo aparecen en /eventos. Se muestran 10 por página en orden de publicación.' },
 ];
 const emptyEvent = { title: '', categoryId: '', extraCategoryIds: [], date: '', time: '', location: '', price: '', image: '', seatMap: '' };
 const emptyMatch = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '' };
+const allCategories = { slug: 'todas', name: 'Todas las categorías' };
 
 function categoryListings(event, categories) {
   const selectedIds = new Set([event.categoryId, ...(event.extraCategoryIds || [])]);
@@ -101,18 +107,31 @@ function Dashboard({ user }) {
   const activeNav = navItems.find(({ id }) => id === params.get('seccion')) || navItems[0];
   const section = activeNav.id;
   const [events, setEvents] = useState([]);
+  const [homeCards, setHomeCards] = useState([]);
+  const [pageEvents, setPageEvents] = useState([]);
+  const isEventsPage = section === 'pageEvents';
+  const isHomeCollection = section === 'homeEvents';
+  const sectionEvents = isEventsPage ? pageEvents : isHomeCollection ? homeCards : events;
   const [matches, setMatches] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [categoryPages, setCategoryPages] = useState([]);
+  const [categoryDrafts, setCategoryDrafts] = useState(new Map());
+  const selectedCategory = section === 'categories'
+    ? [allCategories, ...categories].find((item) => item.slug === params.get('categoria')) : null;
   const [uploadedImages, setUploadedImages] = useState([]);
+  const [imageLimitMB, setImageLimitMB] = useState(defaultAdminImageMB);
   const [query, setQuery] = useState('');
   const searchInput = useRef(null);
   const editor = params.get('editor');
-  const editingMatch = section === 'collections' && editor?.startsWith('partido-');
+  const editingMatch = (section === 'collections' || selectedCategory) && editor?.startsWith('partido-');
+  const newEvent = isHomeCollection ? emptyEvent : selectedCategory ? { ...emptyEvent, categoryId: selectedCategory.id || '' }
+    : { ...emptyEvent, [activeNav.field]: true };
   const form = editingMatch
     ? (editor === 'partido-nuevo' ? emptyMatch : matches.find((item) => 'partido-' + item.id === editor))
-    : (editor === 'nuevo' ? { ...emptyEvent, [activeNav.field]: true } : events.find((item) => String(item.id) === editor));
+    : (editor === 'nuevo' ? newEvent : sectionEvents.find((item) => String(item.id) === editor));
   const setForm = (item) => {
     const next = { seccion: section };
+    if (selectedCategory) next.categoria = selectedCategory.slug;
     if (item) {
       const id = item.id || 'nuevo';
       next.editor = item.type === 'football' ? 'partido-' + id : id;
@@ -182,10 +201,18 @@ function Dashboard({ user }) {
   const refresh = async () => {
     const requestId = ++latestRefresh.current;
     const resources = [
-      ['eventos', '/api/events', ({ events }) => setEvents(events.map((event) => ({ ...event, isFeatured: Boolean(event.isFeatured), currency: event.currency === 'PEN' ? 'S/' : event.currency })))],
+      ['página /eventos', '/api/admin/page-events', ({ events }) => setPageEvents(events)],
+      ['eventos', '/api/events?homeCards=true', ({ events, homeCards }) => {
+        setEvents(events.map((event) => ({ ...event, isFeatured: Boolean(event.isFeatured), currency: event.currency === 'PEN' ? 'S/' : event.currency })));
+        setHomeCards(homeCards ?? events.filter((item) => item.isOnHome));
+      }],
       ['partidos', '/api/football', ({ matches }) => setMatches(matches.map((match) => ({ ...match, currency: match.currency === 'PEN' ? 'S/' : match.currency })))],
       ['categorías', '/api/categories', ({ categories }) => setCategories(categories)],
-      ['imágenes', '/api/images', ({ images }) => setUploadedImages(images)],
+      ['tarjetas de categorías', '/api/category-pages', ({ pages }) => setCategoryPages(pages)],
+      ['imágenes', '/api/images', ({ images, maxImageMB }) => {
+        setUploadedImages(images);
+        setImageLimitMB(maxImageMB ?? defaultAdminImageMB);
+      }],
     ];
     const results = await Promise.allSettled(resources.map(([, path, apply]) => apiRequest(path).then((data) => {
       if (requestId === latestRefresh.current) apply(data);
@@ -203,49 +230,78 @@ function Dashboard({ user }) {
       window.clearTimeout(noticeTimer.current);
     };
   }, []);
+  useEffect(() => {
+    if (section !== 'categories' || editor) return;
+    // Keep both the card count and open category in sync when returning from another tab.
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [section, editor]);
   const notify = (message, kind = 'success') => {
     window.clearTimeout(noticeTimer.current);
     setNotice({ message, kind });
     if (kind === 'success') noticeTimer.current = window.setTimeout(() => setNotice(null), 3200);
   };
+  const saveCard = async (id, card) => {
+    await apiRequest(id ? `/api/events/${id}/home-card` : '/api/events/home-card', {
+      method: id ? 'PUT' : 'POST', body: JSON.stringify(card),
+    });
+    await refresh();
+    setForm(null);
+    notify(id ? 'Tarjeta actualizada en el inicio.' : 'Tarjeta publicada en Eventos del inicio.');
+  };
   const saveEvent = async (record) => {
-    const path = editingMatch ? '/api/football' : '/api/events';
+    const path = isEventsPage ? '/api/admin/page-events' : editingMatch ? '/api/football' : '/api/events';
     const payload = { ...record, price: Number(record.price), currency: record.currency === 'S/' ? 'PEN' : record.currency || 'PEN' };
-    await apiRequest(record.id ? path + '/' + record.id : path, {
+    if (selectedCategory && !record.id) payload.publishCategory = selectedCategory.slug;
+    const result = await apiRequest(record.id ? path + '/' + record.id : path, {
       method: record.id ? 'PUT' : 'POST', body: JSON.stringify(payload),
     });
-    setForm(null);
+    if (payload.publishCategory) {
+      const draft = categoryDrafts.get(selectedCategory.slug);
+      if (draft) setCategoryDraft(selectedCategory.slug, appendListing(draft, (editingMatch ? 'football:' : 'event:') + result.id));
+    }
     await refresh();
-    notify(record.id ? 'Cambios guardados.' : 'Publicado en ' + activeNav.label + '.');
+    setForm(null);
+    notify(record.id ? 'Cambios guardados.' : selectedCategory
+      ? 'Tarjeta publicada en ' + selectedCategory.name + '.' : 'Publicado en ' + activeNav.label + '.');
   };
   const togglePlacement = async (item) => {
     const { field, path } = activeNav;
     const category = section === 'categories';
     const football = item.type === 'football';
-    const route = category ? '/api/categories/' + item.id
+    const route = isEventsPage ? `/api/admin/page-events/${item.id}/visibility`
+      : category ? '/api/categories/' + item.id
       : `/api/${football ? 'football' : 'events'}/${item.id}/${path}`;
-    const update = category ? setCategories : football ? setMatches : setEvents;
+    const update = isEventsPage ? setPageEvents : category ? setCategories : football ? setMatches : setEvents;
     const change = { [field]: !item[field] };
     try {
       await apiRequest(route, { method: 'PATCH', body: JSON.stringify(change) });
       update((current) => current.map((row) => row.id === item.id ? { ...row, ...change } : row));
     } catch (error) { notify(error.message, 'error'); }
   };
-  const saveCategory = async (name, category) => {
-    try {
-      await apiRequest(category ? '/api/categories/' + category.id : '/api/categories', {
-        method: category ? 'PATCH' : 'POST', body: JSON.stringify({ name }),
-      });
-      if (category) selectCategory(null);
-      await refresh();
-      notify('Categoría guardada.');
-      return true;
-    } catch (error) {
-      notify(error.message, 'error');
-      return false;
-    }
+
+  const saveCategoryLayout = async (slug, draft) => {
+    const { layout } = await apiRequest('/api/category-pages/' + encodeURIComponent(slug) + '/layout', {
+      method: 'PUT', body: JSON.stringify(draft),
+    });
+    setCategoryPages((pages) => pages.map((page) => page.slug === slug ? { ...page, layout } : page));
   };
-  const uploadImage = async (file) => { const body = new FormData(); body.append('image', file); const image = await apiRequest('/api/images', { method: 'POST', body }); setUploadedImages((current) => [image, ...current]); return image; };
+  const setCategoryDraft = (slug, draft) => setCategoryDrafts((drafts) => {
+    const next = new Map(drafts);
+    if (draft) next.set(slug, draft);
+    else next.delete(slug);
+    return next;
+  });
+  const uploadImage = async (file) => {
+    if (!file?.size) throw new Error('La imagen está vacía. Selecciona otro archivo.');
+    if (file.size > imageLimitMB * 1024 * 1024) throw new Error(imageSizeError(imageLimitMB));
+    if (!imageExtensions.has(file.type)) throw new Error(imageFormatError);
+    const body = new FormData();
+    body.append('image', file, file.name);
+    const image = await apiRequest('/api/images', { method: 'POST', body });
+    setUploadedImages((current) => [image, ...current]);
+    return image;
+  };
   const signOut = () => {
     sessionStorage.removeItem('merz-panel-token');
     if (!localPanelAccess) {
@@ -294,7 +350,9 @@ function Dashboard({ user }) {
         </label>}
         <button type="button" title="Actualizar datos" className="admin-icon admin-refresh" aria-label="Actualizar datos"
           onClick={refreshPanel} disabled={refreshing || loading}><RefreshCw size={17} /></button>
-        <ViewSite href={publicSiteUrl} />
+        <ViewSite href={publicSiteUrl + (selectedCategory
+          ? (selectedCategory.slug === 'futbol' ? '/futbol' : '/categoria/' + encodeURIComponent(selectedCategory.slug))
+          : isEventsPage ? '/eventos' : '')} />
       </header>
       <div className="admin-content">
         {notice && <div className={`admin-notice admin-notice--${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
@@ -307,18 +365,23 @@ function Dashboard({ user }) {
         </div>}
         {loading ? <section className="admin-panel">Cargando el panel…</section> : editor ? (
           !form ? <div className="admin-panel"><Empty>Este evento no está disponible.</Empty><button className="admin-secondary" onClick={() => setForm(null)}>Volver</button></div>
-            : editingMatch ? <MatchEditor key={editor} initial={form} onClose={() => setForm(null)} onSave={saveEvent} />
-            : <EventEditor key={editor} initial={form} categories={categories} images={uploadedImages} onClose={() => setForm(null)}
-                onSave={saveEvent} onUpload={uploadImage} sectionLabel={activeNav.label} />
+            : isHomeCollection ? <HomeCardEditor key={editor} event={form} images={uploadedImages} onClose={() => setForm(null)}
+                onSave={saveCard} onUpload={uploadImage} />
+            : editingMatch ? <MatchEditor key={editor} initial={form} onClose={() => setForm(null)} onSave={saveEvent} category={selectedCategory} />
+            : <EventEditor key={section + editor} initial={form} pageEvent={isEventsPage} categories={categories} images={uploadedImages} onClose={() => setForm(null)}
+                onSave={saveEvent} onUpload={uploadImage} sectionLabel={activeNav.label} fromCategory={selectedCategory} />
         ) : <>
-          {query.trim() && <SearchResults query={query.trim()} items={navItems} events={events} categories={categories}
+          {query.trim() && <SearchResults query={query.trim()} items={navItems}
+            events={isHomeCollection ? sectionEvents.map((item) => homeEventCard(item)) : sectionEvents}
+            categories={isEventsPage || isHomeCollection ? [] : categories}
             onNavigate={setSection} onEdit={setForm} onCategory={selectCategory} close={() => setQuery('')} />}
           <div className="admin-section" hidden={Boolean(query.trim())}>
-            {section === 'categories'
-              ? <CategoriesPanel key={params.get('categoria')} items={categories}
-                  selected={categories.find((item) => item.slug === params.get('categoria'))}
-                  onSelect={selectCategory} onSave={saveCategory} onToggle={togglePlacement} />
-              : <PlacementPanel key={section} section={activeNav} events={events} categories={categories}
+            {isHomeCollection ? <HomeCardsPanel events={sectionEvents} onEdit={setForm} /> : section === 'categories'
+              ? <CategoriesPanel key={selectedCategory?.slug} items={categories} pages={categoryPages} selected={selectedCategory}
+                  onSelect={selectCategory} onToggle={togglePlacement}
+                  drafts={categoryDrafts} onDraft={setCategoryDraft} onPublish={saveCategoryLayout}
+                  events={events} matches={matches} images={uploadedImages} onUpload={uploadImage} onEdit={setForm} />
+              : <PlacementPanel key={section} section={activeNav} events={sectionEvents} categories={isEventsPage ? [] : categories}
                   matches={matches} onToggle={togglePlacement} onEdit={setForm} />}
           </div>
         </>}
@@ -327,7 +390,7 @@ function Dashboard({ user }) {
   </div>;
 }
 
-function EventEditor({ initial, categories, images, onClose, onSave, onUpload, sectionLabel }) {
+function EventEditor({ initial, categories, images, onClose, onSave, onUpload, sectionLabel, pageEvent, fromCategory }) {
   const [event, setEvent] = useState(initial); const [uploading, setUploading] = useState(false); const [uploadError, setUploadError] = useState('');
   const [saving, setSaving] = useState(false);
   const change = (key, value) => setEvent((current) => ({ ...current, [key]: value }));
@@ -356,7 +419,8 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
   const listings = categoryListings(event, categories);
   return <form className="admin-editor" onSubmit={submit}>
     <Heading title={event.id ? 'Editar evento' : 'Nuevo evento'}
-      description={event.id ? 'Los datos del evento se actualizan en todas las secciones donde aparece.' : 'Se publicará en ' + sectionLabel + '.'}>
+      description={pageEvent ? 'Esta publicación es exclusiva de /eventos.' : event.id ? 'Los datos del evento se actualizan en todas las secciones donde aparece.'
+        : fromCategory ? 'Al publicar se creará una tarjeta en ' + fromCategory.name + ', incluso si aún no tiene afiche.' : 'Se publicará en ' + sectionLabel + '.'}>
       <button type="button" disabled={saving} className="admin-secondary" onClick={onClose}>Volver</button>
     </Heading>
     <div className="admin-editor-grid">
@@ -364,15 +428,17 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
         <h2>Información del evento</h2>
     <label>Nombre del evento<input required value={event.title} onChange={(e)=>change('title',e.target.value)}/></label>
     <div className="admin-form-row">
-      <label>Categoría principal
-        <select required value={event.categoryId || ''} onChange={(e) => changeCategory(e.target.value)}>
+      {pageEvent ? <label>Categoría (opcional)
+        <input maxLength={120} placeholder="Ej. Concierto" value={event.category ?? ''} onChange={(e) => change('category', e.target.value)} />
+      </label> : <label>Categoría principal
+        <select required disabled={Boolean(fromCategory?.id && !event.id)} value={event.categoryId || ''} onChange={(e) => changeCategory(e.target.value)}>
           <option value="" disabled>Selecciona una categoría</option>
           {categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
-      </label>
+      </label>}
       <label>Fecha<input type="date" required value={event.date} onChange={(e) => change('date', e.target.value)}/></label>
     </div>
-    {event.categoryId && <fieldset className="admin-event-categories">
+    {!pageEvent && event.categoryId && <fieldset className="admin-event-categories">
       <legend>Categorías adicionales <span>(opcional)</span></legend>
       <div className="admin-listings">
         {categories.filter((item) => item.id !== event.categoryId).map(({ id, name }) => {
@@ -418,44 +484,64 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
   </form>;
 }
 
-function VisibilityToggle({ item, active, label, onToggle }) {
+function VisibilityToggle({ item, active, label, onToggle, hiddenLabel = 'Oculto' }) {
   const [pending, setPending] = useState(false);
   const toggle = async () => {
     setPending(true);
     try { await onToggle(item); } finally { setPending(false); }
   };
   return <div className="admin-placement-status">
-    <small aria-live="polite">{pending ? 'Guardando…' : active ? 'Visible' : 'Oculto'}</small>
+    <small aria-live="polite">{pending ? 'Guardando…' : active ? 'Visible' : hiddenLabel}</small>
     <button type="button" className={`admin-toggle ${active ? 'is-on' : ''}`} onClick={toggle} disabled={pending}
       aria-pressed={active} aria-label={label}><i /></button>
   </div>;
 }
 
-function CategoriesPanel({ items, selected, onSelect, onSave, onToggle }) {
-  const [name, setName] = useState(selected?.name || '');
-  const [busy, setBusy] = useState(false);
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try { if (await onSave(name.trim(), selected)) setName(''); } finally { setBusy(false); }
-  };
+function CategoriesPanel({ items, pages, selected, onSelect, onToggle, drafts, onDraft, onPublish,
+  events, matches, images, onUpload, onEdit }) {
+  const layouts = new Map(pages.map((page) => [page.slug, page.layout]));
+  if (selected) {
+    const { slug, id } = selected;
+    const available = slug === 'todas' ? events : events.filter((event) =>
+      event.categoryId === id || event.extraCategoryIds?.includes(id));
+    return <>
+      <button className="admin-text-button category-manager__back" onClick={() => onSelect(null)}>
+        <ArrowLeft size={17} /> Volver a categorías
+      </button>
+      <CategoryGridEditor category={selected} layout={layouts.get(slug)} draft={drafts.get(slug)}
+        setDraft={(draft) => onDraft(slug, draft)} events={available} images={images}
+        matches={slug === 'todas' || slug === 'futbol' ? matches : null}
+        onSave={onPublish} onUpload={onUpload} onAddEvent={() => onEdit({})}
+        onEditEvent={onEdit} onManageMatches={() => onEdit({ type: 'football' })} />
+    </>;
+  }
+
   return <>
-    <Heading title="Categorías" description="Edita los nombres y elige los botones de la barra de categorías. «Todas las categorías» siempre aparece primero." />
-    <form className="admin-panel admin-add-category" onSubmit={submit}>
-      <input aria-label="Nombre de la categoría" value={name} onChange={(e) => setName(e.target.value)}
-        placeholder="Nombre de la nueva categoría" required minLength={2} maxLength={120} />
-      {selected && <button type="button" className="admin-secondary" disabled={busy} onClick={() => onSelect(null)}>Cancelar</button>}
-      <button className="admin-primary" disabled={busy}>{selected ? <><Check size={16} /> Guardar nombre</> : <><Plus size={16} /> Añadir categoría</>}</button>
-    </form>
+    <Heading title="Categorías" />
     <div className="admin-category-list">
-      {items.map((item) => <article key={item.id} className="admin-panel">
-        <Tags size={19} /><h3>{item.name}</h3>
-        <VisibilityToggle item={item} active={item.isInNav} label={`Mostrar ${item.name} en la barra de categorías`} onToggle={onToggle} />
-        <button className="admin-text-button" aria-label={`Editar ${item.name}`} onClick={() => onSelect(item.slug)}>Editar nombre <Pencil size={15} /></button>
-      </article>)}
+      {[allCategories, ...items].map((item) => {
+        const count = layouts.get(item.slug)?.items.length;
+        const Icon = item.id ? Tags : LayoutGrid;
+        return <article className="admin-panel category-entry" key={item.slug}>
+          <div className="category-entry__open">
+            <Icon size={19} aria-hidden="true" />
+            <div className="category-entry__detail">
+              <strong>{item.name}</strong>
+              {count !== undefined && <small>{count} {count === 1 ? 'tarjeta' : 'tarjetas'}</small>}
+            </div>
+          </div>
+          {item.id && <VisibilityToggle item={item} active={item.isInNav} hiddenLabel="Oculta"
+            label={`Mostrar ${item.name} en la barra de categorías`} onToggle={onToggle} />}
+          <Link className="admin-text-button" to={`/?seccion=categories&categoria=${encodeURIComponent(item.slug)}`}
+            aria-label={`Ver contenido de ${item.name} en otra pestaña`} target="_blank" rel="noopener noreferrer">
+            Ver contenido <ArrowUpRight size={16} aria-hidden="true" />
+          </Link>
+        </article>;
+      })}
     </div>
   </>;
 }
+
 
 function PlacementPanel({ section, events, matches, categories, onToggle, onEdit }) {
   const [filter, setFilter] = useState('all');
@@ -494,7 +580,7 @@ function PlacementPanel({ section, events, matches, categories, onToggle, onEdit
             ? <div className="admin-match-poster"><Trophy size={24} /><strong>{item.homeTeam} vs {item.awayTeam}</strong></div>
             : <Poster src={item.image} name={item.title} />}
           <div>
-            <small>{item.category} · {dateLabel(item.date)}</small>
+            <small>{item.category && item.category + ' · '}{dateLabel(item.date)}</small>
             <h3>{item.title}</h3>
             <small>{item.location} · {price(item.price, item.currency)}</small>
             <footer>
@@ -511,7 +597,7 @@ function PlacementPanel({ section, events, matches, categories, onToggle, onEdit
   </>;
 }
 
-function MatchEditor({ initial, onSave, onClose }) {
+function MatchEditor({ initial, onSave, onClose, category }) {
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -524,7 +610,7 @@ function MatchEditor({ initial, onSave, onClose }) {
     finally { setSaving(false); }
   };
   return <form onSubmit={submit}>
-    <Heading title={initial.id ? 'Editar partido' : 'Nuevo partido'} description="Colecciones · Fútbol y deportes">
+    <Heading title={initial.id ? 'Editar partido' : 'Nuevo partido'} description={category?.name || 'Colecciones · Fútbol y deportes'}>
       <button type="button" className="admin-secondary" onClick={onClose} disabled={saving}>Volver</button>
     </Heading>
     <div className="admin-panel admin-fields">

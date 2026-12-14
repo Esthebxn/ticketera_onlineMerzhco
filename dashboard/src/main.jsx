@@ -6,7 +6,7 @@ import './style.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter basename="/panel-anuncios">
+    <BrowserRouter basename="/panel-anuncios/">
       <Routes><Route path="*" element={<PanelAnuncios />} /></Routes>
     </BrowserRouter>
   </StrictMode>,

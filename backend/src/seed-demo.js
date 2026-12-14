@@ -18,7 +18,7 @@ const football = [
 ];
 
 try {
-  const [[eventCount]] = await pool.query('SELECT COUNT(*) AS count FROM events');
+  const [[eventCount]] = await pool.query('SELECT COUNT(*) AS count FROM events WHERE is_page_event=FALSE AND is_home_only=FALSE');
   if (!Number(eventCount.count)) {
     for (const [title,image,date,time,slug,location,price,isFeatured] of events) {
       const [[category]] = await pool.execute('SELECT id FROM categories WHERE slug=?', [slug]);

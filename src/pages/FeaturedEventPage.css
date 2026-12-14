@@ -27,7 +27,7 @@
   display: block;
   width: min(100%, 580px);
   aspect-ratio: 1;
-  background: var(--brand-dark) url('../assets/eventos-disponibles.jpg') no-repeat;
+  background: var(--brand-dark) no-repeat;
   background-size: 400% 300%;
 }
 

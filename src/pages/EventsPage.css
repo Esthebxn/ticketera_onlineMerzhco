@@ -12,14 +12,15 @@
 }
 
 .events-page__catalog {
+  --columns: 5;
   --card-width: 320px;
-  --column-gap: 20px;
+  --column-gap: clamp(12px, 1.4vw, 20px);
   display: flex;
   flex-direction: column;
   flex: 1;
   width: 100%;
   padding: 16px clamp(14px, 3vw, 20px) 28px;
-  max-width: calc(4 * var(--card-width) + 3 * var(--column-gap) + 40px);
+  max-width: calc(var(--columns) * var(--card-width) + (var(--columns) - 1) * var(--column-gap) + 40px);
   margin-inline: auto;
 }
 
@@ -49,7 +50,7 @@
 
 .events-page__grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   gap: 12px var(--column-gap);
   margin-top: 12px;
 }
@@ -230,17 +231,15 @@
 }
 
 @media (max-width: 959px) {
-  .events-page__grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    column-gap: 12px;
+  .events-page__catalog {
+    --columns: 2;
+    --column-gap: 10px;
   }
 }
 
 @media (max-width: 699px) {
   .events-page__grid {
-    grid-template-columns: repeat(2, minmax(0, var(--card-width)));
-    justify-content: center;
-    gap: 10px;
+    row-gap: 10px;
     margin-top: 8px;
   }
 

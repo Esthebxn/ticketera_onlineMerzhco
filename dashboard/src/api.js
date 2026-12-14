@@ -11,10 +11,11 @@ export async function apiRequest(path, options = {}) {
   if (token) headers.set('Authorization', `Bearer ${token}`);
   if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
   const response = await fetch(path, { ...options, headers });
+  const pageEvent = path.startsWith('/api/admin/page-events');
   if (response.ok && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(options.method)
-    && /^\/api\/(events|event-submissions|football|categories|category-pages|images)(\/|$)/.test(path)
+    && (pageEvent || /^\/api\/(events|event-submissions|football|categories|category-pages|images)(\/|$)/.test(path))
     && typeof BroadcastChannel !== 'undefined') {
-    const channel = new BroadcastChannel('merz-catalog');
+    const channel = new BroadcastChannel(pageEvent ? 'merz-page-events' : 'merz-catalog');
     channel.postMessage('refresh');
     channel.close();
   }

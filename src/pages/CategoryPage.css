@@ -71,7 +71,7 @@
   max-width: calc(420px * var(--category-columns));
   gap: 14px 16px;
 }
-.category-page .catalog-card__poster { aspect-ratio: auto; }
+.category-page .catalog-card__poster:has(.category-artwork) { aspect-ratio: auto; }
 .category-page__poster { align-self: start; border-radius: 6px; }
 .category-page__poster:target { outline: 2px solid var(--primary); outline-offset: 3px; }
 .category-page .catalog-card__title {

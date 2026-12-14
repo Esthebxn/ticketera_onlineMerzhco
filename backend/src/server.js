@@ -8,19 +8,24 @@ import rateLimit from 'express-rate-limit';
 import multer from 'multer';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { constants, copyFile, mkdir, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { pool, checkDatabase } from './db.js';
 import { requireAuth, requireAdmin } from './auth.js';
-import { publishedEvents, updatePlacement, writeEvent } from './eventCatalog.js';
+import {
+  publishedEvents, updatePlacement, writeEvent, listPageEvents, findPageEvent,
+  adminPageEvents, savePageEvent, setPageEventVisibility, saveHomeCard, createHomeCard, homeCatalog,
+} from './eventCatalog.js';
 import { readBanners, saveBanner } from './banners.js';
-import { pagesWithLayouts, saveCategoryLayout } from './categoryLayout.js';
+import { pagesWithLayouts, publishCategoryCard, saveCategoryLayout } from './categoryLayout.js';
 import { categoryCards, categoryListings } from '../../shared/categoryLayout.js';
+import { eventImages } from '../../shared/eventImages.js';
+import { defaultAdminImageMB, imageExtensions, imageFormatError, imageSizeError } from '../../shared/imageUpload.js';
 import { searchMetadata } from './searchCatalog.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.resolve(here, '..', process.env.UPLOAD_DIR || 'uploads');
-const app = express();
+export const app = express();
 const port = Number(process.env.PORT || 4000);
 const jwtSecret = process.env.JWT_SECRET || '';
 const configuredCommissionPercent = Number(process.env.EVENT_PUBLICATION_COMMISSION_PERCENT ?? 5);
@@ -28,6 +33,15 @@ const commissionPercent = Number.isFinite(configuredCommissionPercent) ? Math.mi
 
 if (jwtSecret.length < 32) throw new Error('JWT_SECRET debe tener al menos 32 caracteres.');
 await mkdir(uploadDir, { recursive: true });
+// Seed missing sheets on first run, keeping any artwork already in uploads.
+for (const url of Object.values(eventImages)) {
+  const filename = path.basename(url);
+  try {
+    await copyFile(path.resolve(here, '../../src/assets', filename), path.join(uploadDir, filename), constants.COPYFILE_EXCL);
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+  }
+}
 
 app.disable('x-powered-by');
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
@@ -143,7 +157,7 @@ const allCategoriesPage = { slug: 'todas', name: 'Todas las categorías' };
 
 app.get('/api/category-pages', requireAuth, requireAdmin, async (_req, res) => {
   const [pages] = await pool.execute('SELECT c.id AS categoryId,c.slug,c.name,cp.hero_title AS heroTitle,cp.hero_description AS heroDescription,cp.banner_image AS bannerImage FROM categories c LEFT JOIN category_pages cp ON cp.category_id=c.id ORDER BY c.name');
-  res.json({ pages: await pagesWithLayouts(pool, [allCategoriesPage, ...pages]) });
+  res.set('Cache-Control', 'no-store').json({ pages: await pagesWithLayouts(pool, [allCategoriesPage, ...pages]) });
 });
 async function categoryPage(slug) {
   if (slug === 'todas') return allCategoriesPage;
@@ -165,7 +179,7 @@ app.get('/api/category-pages/:slug', async (req, res) => {
   const [page] = await pagesWithLayouts(pool, [await categoryPage(req.params.slug)]);
   const listings = await linkedListings(page.slug, page.layout.items);
   const cards = categoryCards(listings, page.layout);
-  res.json({ page: { ...page, layout: { columns: page.layout.columns } }, cards });
+  res.set('Cache-Control', 'no-store').json({ page: { ...page, layout: { columns: page.layout.columns } }, cards });
 });
 app.put('/api/category-pages/:slug/layout', requireAuth, requireAdmin, async (req, res) => {
   const page = await categoryPage(req.params.slug);
@@ -231,12 +245,35 @@ app.put('/api/settings', requireAuth, requireAdmin, async (req, res) => {
 });
 
 app.get('/api/search-catalog', async (_req, res) => {
-  const [events, matches] = await Promise.all([publishedEvents(), publishedMatches()]);
+  const [{ events, homeCards }, matches] = await Promise.all([homeCatalog(), publishedMatches()]);
   const search = await searchMetadata(pool, events, matches);
-  res.set('Cache-Control', 'no-store').json({ events, matches, search });
+  res.set('Cache-Control', 'no-store').json({ events, homeCards, matches, search });
+});
+
+app.get('/api/page-events', async (req, res) => {
+  res.set('Cache-Control', 'no-store').json(await listPageEvents(pool, req.query.pagina));
+});
+app.get('/api/page-events/:id', async (req, res) => {
+  res.json({ event: await findPageEvent(pool, req.params.id) });
+});
+app.get('/api/admin/page-events', requireAuth, requireAdmin, async (_req, res) => {
+  res.set('Cache-Control', 'no-store').json({ events: await adminPageEvents(pool) });
+});
+app.post('/api/admin/page-events', requireAuth, requireAdmin, async (req, res) => {
+  const id = await savePageEvent(pool, req.body, req.user.sub);
+  res.status(201).json({ id });
+});
+app.put('/api/admin/page-events/:id', requireAuth, requireAdmin, async (req, res) => {
+  await savePageEvent(pool, req.body, req.user.sub, req.params.id);
+  res.status(204).end();
+});
+app.patch('/api/admin/page-events/:id/visibility', requireAuth, requireAdmin, async (req, res) => {
+  await setPageEventVisibility(pool, req.params.id, req.body?.isPublished);
+  res.status(204).end();
 });
 
 app.get('/api/events', async (req, res) => {
+  if (req.query.homeCards === 'true') return res.set('Cache-Control', 'no-store').json(await homeCatalog());
   const events = await publishedEvents({ featured: req.query.featured === 'true', slug: String(req.query.category || '') });
   res.json({ events });
 });
@@ -245,24 +282,40 @@ app.get('/api/events/:id', async (req, res) => {
   if (!event) return res.status(404).json({ error: 'No encontramos este evento.' });
   res.json({ event });
 });
-async function saveEvent(req, res) {
+async function inTransaction(write) {
   const connection = await pool.getConnection();
   try {
     await connection.beginTransaction();
-    const id = await writeEvent(connection, req.body, req.user.sub, req.params.id);
+    const result = await write(connection);
     await connection.commit();
-    if (req.params.id) return res.status(204).end();
-    res.status(201).json({ id });
+    return result;
   } catch (error) {
     await connection.rollback();
-    if (error.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'Revisa las categorías del evento.' });
     throw error;
   } finally {
     connection.release();
   }
 }
+async function saveEvent(req, res) {
+  try {
+    const id = await inTransaction((db) => writeEvent(db, req.body, req.user.sub, req.params.id));
+    if (req.params.id) return res.status(204).end();
+    res.status(201).json({ id });
+  } catch (error) {
+    if (error.code === 'ER_NO_REFERENCED_ROW_2') return res.status(400).json({ error: 'Revisa las categorías del evento.' });
+    throw error;
+  }
+}
 app.post('/api/events', requireAuth, requireAdmin, saveEvent);
 app.put('/api/events/:id', requireAuth, requireAdmin, saveEvent);
+app.post('/api/events/home-card', requireAuth, requireAdmin, async (req, res) => {
+  const id = await createHomeCard(pool, req.body, req.user.sub);
+  res.status(201).json({ id });
+});
+app.put('/api/events/:id/home-card', requireAuth, requireAdmin, async (req, res) => {
+  const homeCard = await saveHomeCard(pool, req.params.id, req.body);
+  res.json({ homeCard });
+});
 for (const [path, field] of [['home', 'isOnHome'], ['featured', 'isFeatured'], ['collections', 'isInCollections']]) {
   app.patch(`/api/events/:id/${path}`, requireAuth, requireAdmin, async (req, res) => {
     await updatePlacement(pool, req.params.id, field, req.body?.[field]);
@@ -270,7 +323,7 @@ for (const [path, field] of [['home', 'isOnHome'], ['featured', 'isFeatured'], [
   });
 }
 app.delete('/api/events/:id', requireAuth, requireAdmin, async (req, res) => {
-  await pool.execute('DELETE FROM events WHERE id=?', [req.params.id]);
+  await pool.execute('DELETE FROM events WHERE id=? AND is_page_event=FALSE AND is_home_only=FALSE', [req.params.id]);
   res.status(204).end();
 });
 
@@ -401,8 +454,16 @@ app.get('/api/football', async (_req, res) => {
 app.post('/api/football', requireAuth, requireAdmin, async (req, res) => {
   const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
   if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
-  const [result] = await pool.execute('INSERT INTO football_matches (home_team,away_team,match_date,match_time,stadium,city,price,currency) VALUES (?,?,?,?,?,?,?,?)', [homeTeam, awayTeam, date, time || null, stadium, city, Number(price), currency]);
-  res.status(201).json({ id: result.insertId });
+  const target = req.body.publishCategory;
+  if (target && !['futbol', 'todas'].includes(target)) return res.status(400).json({ error: 'Revisa la categoría del partido.' });
+  const page = target && await categoryPage(target);
+  const id = await inTransaction(async (db) => {
+    const [result] = await db.execute('INSERT INTO football_matches (home_team,away_team,match_date,match_time,stadium,city,price,currency,is_in_collections) VALUES (?,?,?,?,?,?,?,?,?)',
+      [homeTeam, awayTeam, date, time || null, stadium, city, Number(price), currency, !page]);
+    if (page) await publishCategoryCard(db, page, 'football:' + result.insertId);
+    return result.insertId;
+  });
+  res.status(201).json({ id });
 });
 app.put('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
   const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
@@ -423,30 +484,50 @@ app.delete('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
   res.status(204).end();
 });
 
-const allowedMime = new Set(['image/jpeg','image/png','image/webp','image/gif']);
+const publicImageMB = Number(process.env.MAX_IMAGE_MB || 8);
+const adminImageMB = Number(process.env.MAX_ADMIN_IMAGE_MB || Math.max(defaultAdminImageMB, publicImageMB));
 const storage = multer.diskStorage({
   destination: (_req, _file, callback) => callback(null, uploadDir),
-  filename: (_req, file, callback) => callback(null, `${randomUUID()}${path.extname(file.originalname).toLowerCase()}`),
+  filename: (_req, file, callback) => callback(null, `${randomUUID()}.${imageExtensions.get(file.mimetype)}`),
 });
-const upload = multer({ storage, limits: { fileSize: Number(process.env.MAX_IMAGE_MB || 8) * 1024 * 1024, files: 1 }, fileFilter: (_req, file, callback) => callback(allowedMime.has(file.mimetype) ? null : new Error('Solo se permiten imágenes JPEG, PNG, WebP o GIF.'), allowedMime.has(file.mimetype)) });
-app.post('/api/event-submissions/images', requireAuth, (req, res, next) => upload.single('image')(req, res, (error) => error ? next(error) : next()), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Selecciona una imagen.' });
-  const [result] = await pool.execute('INSERT INTO images (user_id,file_name,original_name,mime_type,file_size) VALUES (?,?,?,?,?)', [req.user.sub, req.file.filename, req.file.originalname, req.file.mimetype, req.file.size]);
-  res.status(201).json({ id: result.insertId, url: `/uploads/${req.file.filename}`, name: req.file.originalname, size: req.file.size });
-});
-app.post('/api/images', requireAuth, requireAdmin, (req, res, next) => upload.single('image')(req, res, (error) => error ? next(error) : next()), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: 'Selecciona una imagen.' });
-  const [result] = await pool.execute('INSERT INTO images (user_id,file_name,original_name,mime_type,file_size) VALUES (?,?,?,?,?)', [req.user.sub, req.file.filename, req.file.originalname, req.file.mimetype, req.file.size]);
-  res.status(201).json({ id: result.insertId, url: `/uploads/${req.file.filename}`, name: req.file.originalname, size: req.file.size });
-});
+function receiveImage(limitMB) {
+  if (!Number.isFinite(limitMB) || limitMB <= 0) throw new Error('El límite de subida de imágenes debe ser positivo.');
+  const single = multer({
+    storage,
+    limits: { fileSize: limitMB * 1024 * 1024, files: 1 },
+    fileFilter: (_req, file, done) => imageExtensions.has(file.mimetype)
+      ? done(null, true) : done(Object.assign(new Error(imageFormatError), { status: 415 })),
+  }).single('image');
+  return (req, res, next) => single(req, res, (error) => {
+    if (error?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: imageSizeError(limitMB) });
+    if (error instanceof multer.MulterError) return res.status(400).json({ error: 'Envía una sola imagen en el campo «image».' });
+    next(error);
+  });
+}
+
+async function saveImage(req, res) {
+  const file = req.file;
+  if (!file) return res.status(400).json({ error: 'Selecciona una imagen.' });
+  if (!file.size) {
+    await unlink(file.path);
+    return res.status(400).json({ error: 'La imagen está vacía. Selecciona otro archivo.' });
+  }
+  const [result] = await pool.execute('INSERT INTO images (user_id,file_name,original_name,mime_type,file_size) VALUES (?,?,?,?,?)',
+    [req.user.sub, file.filename, file.originalname, file.mimetype, file.size]).catch(async (error) => {
+      await unlink(file.path);
+      throw error;
+    });
+  res.status(201).json({ id: result.insertId, url: `/uploads/${file.filename}`, name: file.originalname, size: file.size });
+}
+app.post('/api/event-submissions/images', requireAuth, receiveImage(publicImageMB), saveImage);
+app.post('/api/images', requireAuth, requireAdmin, receiveImage(adminImageMB), saveImage);
 app.get('/api/images', requireAuth, requireAdmin, async (_req, res) => {
   const [rows] = await pool.execute('SELECT id,file_name AS fileName,original_name AS originalName,mime_type AS mimeType,file_size AS size,created_at AS createdAt FROM images ORDER BY created_at DESC');
-  res.json({ images: rows.map((image) => ({ ...image, url: `/uploads/${image.fileName}` })) });
+  res.json({ maxImageMB: adminImageMB, images: rows.map((image) => ({ ...image, url: `/uploads/${image.fileName}` })) });
 });
 app.delete('/api/images/:id', requireAuth, requireAdmin, async (req, res) => {
   const [rows] = await pool.execute('SELECT file_name FROM images WHERE id=?', [req.params.id]);
   if (rows[0]) {
-    const { unlink } = await import('node:fs/promises');
     await unlink(path.join(uploadDir, rows[0].file_name)).catch(() => {});
     await pool.execute('DELETE FROM images WHERE id=?', [req.params.id]);
   }
@@ -511,6 +592,12 @@ app.use((error, _req, res, _next) => {
 async function ensureEventColumns() {
   const [columns] = await pool.query('SHOW COLUMNS FROM events');
   const names = new Set(columns.map(({ Field }) => Field));
+  if (!names.has('home_card')) await pool.query('ALTER TABLE events ADD COLUMN home_card JSON NULL');
+  if (!names.has('is_home_only')) await pool.query('ALTER TABLE events ADD COLUMN is_home_only BOOLEAN NOT NULL DEFAULT FALSE');
+  if (!names.has('is_page_event')) {
+    await pool.query(`ALTER TABLE events ADD COLUMN is_page_event BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN page_category VARCHAR(120) NULL, ADD INDEX idx_events_page (is_page_event,is_published,id)`);
+  }
   if (!names.has('seat_map_url')) await pool.query('ALTER TABLE events ADD COLUMN seat_map_url VARCHAR(500) NULL AFTER image_url');
   if (!names.has('is_on_home')) {
     // Keep the existing selection once. Future carousel and category edits never change it.
@@ -586,7 +673,8 @@ async function ensureCategoryPagesSchema() {
   ) ENGINE=InnoDB`);
 }
 
-app.listen(port, '0.0.0.0', async () => {
+const startedDirectly = import.meta.main ?? (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url));
+if (startedDirectly) app.listen(port, '0.0.0.0', async () => {
   try { await checkDatabase(); await ensureEventColumns(); await ensureEventSubmissionSchema(); await ensureCategoryPagesSchema(); console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`); }
   catch (error) { console.error(`API inició, pero no pudo preparar MariaDB: ${error.message}`); }
 });

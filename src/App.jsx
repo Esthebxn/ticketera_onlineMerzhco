@@ -51,6 +51,7 @@ function App() {
             <Route element={<PublicLayout />}>
               <Route path="/" element={<Home />} />
               <Route path="/eventos" element={<EventsPage />} />
+              <Route path="/eventos/:id" element={<EventDetails pageEvent />} />
               <Route path={giveawayPath} element={<GiveawayPage />} />
               <Route path="/ayuda" element={<HelpPage />} />
               <Route path="/ayuda/articulo/:slug" element={<HelpPage />} />

@@ -2,20 +2,16 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Search, Ticket } from 'lucide-react';
 import EventPagination from '../components/EventPagination';
-import { eventDetailsPath, featuredEvents, formatEventSchedule, formatPrice, otherEvents } from '../services/eventService';
+import { formatEventSchedule, formatPrice } from '../services/eventService';
 import { apiRequest } from '../services/api';
 import './EventsPage.css';
-
-const sampleEvents = [...featuredEvents, ...otherEvents];
-
-const PAGE_SIZE = 8;
 
 function EventsPageCard({ event }) {
   const { search } = useLocation();
   const { title, image, date, time, category, location, price, currency } = event;
   return (
     <article className="events-page__card">
-      <Link to={eventDetailsPath(event)} state={{ catalogSearch: search }} className="events-page__card-link">
+      <Link to={`/eventos/${event.id}`} state={{ catalogSearch: search }} className="events-page__card-link">
         <span className="events-page__poster">
           {image ? <img src={image} alt="" loading="lazy" /> : <Ticket size={36} aria-hidden="true" />}
           <span className="events-page__overlay">
@@ -37,15 +33,11 @@ function EventsPageCard({ event }) {
 }
 
 export default function EventsPage() {
-  const [events, setEvents] = useState(sampleEvents);
+  const [result, setResult] = useState(null);
   const [params, setParams] = useSearchParams();
   const requestedPage = Number(params.get('pagina'));
-  const pageCount = Math.ceil(events.length / PAGE_SIZE);
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
-    ? Math.min(requestedPage, Math.max(1, pageCount))
-    : 1;
-  const start = (page - 1) * PAGE_SIZE;
-  const visibleEvents = events.slice(start, start + PAGE_SIZE);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const current = result?.page === page ? result : null;
 
   const changePage = (nextPage) => {
     const next = new URLSearchParams(params);
@@ -56,12 +48,41 @@ export default function EventsPage() {
   };
 
   useEffect(() => {
-    let cancelled = false;
-    apiRequest('/api/events').then(({ events }) => {
-      if (!cancelled && Array.isArray(events)) setEvents(events);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, []);
+    let controller;
+    const refresh = async () => {
+      if (document.hidden) return;
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      try {
+        const data = await apiRequest(`/api/page-events?pagina=${page}`, { signal, cache: 'no-store' });
+        if (signal.aborted) return;
+        setResult(data);
+        // A publication may have been hidden while the last page was open.
+        if (data.page !== page) {
+          const next = new URLSearchParams(params);
+          if (data.page === 1) next.delete('pagina');
+          else next.set('pagina', String(data.page));
+          setParams(next, { replace: true });
+        }
+      } catch {
+        if (!signal.aborted) setResult((last) => last?.page === page ? last : { page, error: true });
+      }
+    };
+    const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('merz-page-events') : null;
+    channel?.addEventListener('message', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    const timer = window.setInterval(refresh, 8000);
+    refresh();
+    return () => {
+      controller?.abort();
+      channel?.close();
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [page, params, setParams]);
 
   return (
     <div className="events-page">
@@ -69,15 +90,17 @@ export default function EventsPage() {
         <Link to="/" className="events-page__back">
           <ArrowLeft size={18} aria-hidden="true" /> VOLVER A INICIO
         </Link>
-        {events.length ? (
+        {!current ? <p className="events-page__empty" role="status">Cargando eventos…</p>
+          : current.error ? <p className="events-page__empty" role="alert">No se pudieron cargar los eventos. Reintentando…</p>
+          : current.events.length ? (
           <div className="events-page__list">
             <div className="events-page__grid" aria-live="polite">
-              {visibleEvents.map((event) => (
-                <EventsPageCard key={`${event.type || 'event'}-${event.id}`} event={event} />
+              {current.events.map((event) => (
+                <EventsPageCard key={event.id} event={event} />
               ))}
             </div>
-            <EventPagination prefix="events-page" currentPage={page} pageCount={pageCount}
-              onPageChange={changePage} alwaysShow />
+            <EventPagination prefix="events-page" currentPage={page} pageCount={current.pageCount}
+              onPageChange={changePage} />
           </div>
         ) : (
           <div className="events-page__empty"><span><Search size={22} /></span><h2>No hay eventos disponibles</h2></div>

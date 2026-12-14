@@ -20,53 +20,29 @@
 }
 .category-design__tools label { font-size: .84rem; font-weight: 600; margin-right: auto; }
 .admin-shell .category-design__tools select { width: 66px; }
-.category-design .admin-category-event-grid {
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
-  gap: 14px;
-}
-.category-design .admin-category-event-card { max-width: 380px; }
-.category-design__image { position: relative; width: 100%; }
-.category-design__image:focus-visible { outline-offset: -4px; }
-.category-design__image b {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  min-width: 28px;
-  padding: 4px;
-  color: white;
-  background: #171b29e6;
-  border-radius: 7px;
-  font-size: .8rem;
-}
-.category-design__arrows {
+.category-cards { list-style: none; padding: 0; margin: 0; }
+.category-cards li {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
-  margin-top: auto;
-  padding-top: 8px;
+  grid-template-columns: 50px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
 }
-.category-design__arrows button {
-  border-radius: 7px;
-  min-height: 36px;
+.category-cards li + li { border-top: 1px solid var(--line); }
+.category-cards__image img {
+  width: 50px;
+  height: 60px;
+  object-fit: contain;
+  border-radius: 6px;
   background: var(--soft);
 }
-.category-design__arrows button:disabled { opacity: .3; }
-.category-design__arrows button:hover:not(:disabled) { background: var(--rose); color: var(--red); }
-.category-design .admin-category-event-card footer { margin-top: 0; }
-.category-design__empty {
-  grid-column: 1 / -1;
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: 10px;
-  min-height: 190px;
-  border: 1px dashed #d4a1ad;
-  border-radius: 12px;
-  background: #fffafb;
-  color: var(--red);
-  font-weight: 600;
+.category-cards small { display: block; margin-top: 3px; }
+.category-cards__actions { display: flex; align-items: center; gap: 4px; }
+.category-cards__actions .admin-secondary { min-height: 34px; padding: 6px 10px; }
+@media (max-width: 620px) {
+  .category-cards li { grid-template-columns: 50px minmax(0, 1fr); gap: 9px; }
+  .category-cards__actions { grid-column: 1 / -1; justify-content: flex-end; }
 }
-.category-design__empty:hover { background: var(--rose); }
 .category-design__actions {
   position: sticky;
   z-index: 1;

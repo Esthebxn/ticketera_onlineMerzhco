@@ -1,0 +1,69 @@
+.collection-poster {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 3cqw;
+  padding: 6cqw 4cqw;
+  background-size: 201% 201%;
+  background-repeat: no-repeat;
+  text-transform: uppercase;
+  color: #fff;
+  text-align: center;
+  text-shadow: 0 2px 6px #070312ad;
+  font-synthesis: none;
+  line-height: 1.06;
+}
+
+.collection-poster::before {
+  content: '';
+  position: absolute;
+  inset: 40% 0 0;
+  background: linear-gradient(transparent, #1009114d 40%, #090613a3);
+}
+
+.collection-poster > * {
+  color: inherit;
+  position: relative;
+  max-width: 100%;
+}
+
+.collection-poster strong,
+.collection-poster__teams span,
+.collection-poster small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: Impact, 'Arial Narrow', var(--font-family, sans-serif);
+  letter-spacing: .025em;
+}
+
+.collection-poster strong {
+  font-size: 9.3cqw;
+  font-weight: 900;
+}
+
+.collection-poster__teams span {
+  font-size: 6.8cqw;
+  margin-top: 1cqw;
+  font-weight: 700;
+}
+
+.collection-poster strong.collection-poster__name {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  text-wrap: balance;
+  font-size: 7.8cqw;
+}
+
+.collection-poster small {
+  color: #ffe17c;
+  font-family: 'Arial Narrow', var(--font-family, sans-serif);
+  font-size: 4.75cqw;
+  font-weight: 700;
+}

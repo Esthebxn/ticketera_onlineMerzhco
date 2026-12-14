@@ -7,26 +7,26 @@ import AddToCartButton from '../components/AddToCartButton';
 import { apiRequest } from '../services/api';
 import { eventBackLink } from '../services/homeSearch';
 
-export default function EventDetails({ footballOnly = false }) {
+export default function EventDetails({ footballOnly = false, pageEvent = false }) {
   const { id } = useParams();
   const { state } = useLocation();
-  const backTo = eventBackLink(state);
+  const backTo = pageEvent ? eventBackLink({ catalogSearch: state?.catalogSearch || '' }) : eventBackLink(state);
   const [result, setResult] = useState(null);
   useEffect(() => {
     let cancelled = false;
     const lookup = footballOnly
       ? apiRequest('/api/football').then(({ matches }) => matches.find((item) => String(item.id) === id))
-      : apiRequest(`/api/events/${encodeURIComponent(id)}`).then(({ event }) => event);
+      : apiRequest(`/api/${pageEvent ? 'page-events' : 'events'}/${encodeURIComponent(id)}`).then(({ event }) => event);
     lookup.catch((error) => {
-      if (error.status === 404) return undefined;
+      if (pageEvent || error.status === 404) return undefined;
       const fallback = footballOnly ? footballEvents : [...featuredEvents, ...otherEvents];
       return fallback.find((item) => String(item.id) === id);
     }).then((item) => {
-      if (!cancelled) setResult({ id, footballOnly, item });
+      if (!cancelled) setResult({ id, footballOnly, pageEvent, item });
     });
     return () => { cancelled = true; };
-  }, [id, footballOnly]);
-  if (result?.id !== id || result.footballOnly !== footballOnly) return <section className="event-details"><div className="event-details__body">Cargando evento…</div></section>;
+  }, [id, footballOnly, pageEvent]);
+  if (result?.id !== id || result.footballOnly !== footballOnly || result.pageEvent !== pageEvent) return <section className="event-details"><div className="event-details__body">Cargando evento…</div></section>;
   if (!result.item) return <section className="event-details"><div className="event-details__body"><h1>Evento no encontrado</h1><p>Puede que el evento ya no esté disponible.</p><Link className="event-details__back" to={backTo}>Volver a eventos</Link></div></section>;
   const { item } = result;
   const title = footballOnly ? `${item.homeTeam} vs ${item.awayTeam}` : item.title;

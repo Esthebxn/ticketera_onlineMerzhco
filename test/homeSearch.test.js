@@ -132,6 +132,107 @@ test('la portada separa catálogo y colecciones sin añadir paginación a las fi
   } finally { responses['/api/categories'].categories = []; }
 });
 
+test('los fondos de eventos se cargan desde uploads y el afiche personalizado tiene prioridad', async () => {
+  catalog.events = [{ ...events[0], categorySlug: 'rock', isOnHome: true },
+    { ...events[1], categorySlug: 'salsa', isOnHome: true, image: '/uploads/afiche.jpg' },
+    { ...events[2], categorySlug: 'teatro', isOnHome: true }];
+  await open();
+  assert.match(find('.collection-poster--sports').style.backgroundImage, /\/uploads\/deportes-inicio\.jpg/);
+  assert.match(find('.collection-poster--music').style.backgroundImage, /\/uploads\/musica-inicio\.jpg/);
+  assert.match(find('.catalog-card__slot').style.backgroundImage, /\/uploads\/eventos-disponibles\.jpg/);
+  assert.ok(find('.home-collection img[src="/uploads/afiche.jpg"]'));
+});
+
+test('las ediciones y tarjetas nuevas de Home Collection aparecen solo en la primera sección Eventos', async () => {
+  const source = { ...events[0], isOnHome: true, isInCollections: true };
+  const card = { title: 'Noche en vivo', category: 'Acústico', description: 'Sala principal', price: 18.5,
+    image: '/uploads/afiche.jpg', date: today, time: '19:00' };
+  catalog.events = [source];
+  catalog.homeCards = [{ ...source, homeCard: card },
+    ...events.slice(1, 8), { id: 97, homeOnly: true, isFeatured: false, homeCard: { ...card, title: 'Novena' } }];
+  try {
+    await open('/?fecha=today');
+    const main = find('.home__events > .home-collection');
+    assert.equal(main.querySelectorAll('.catalog-card').length, 9);
+    const first = main.querySelector('.catalog-card');
+    assert.match(first.textContent, /7:00 PM/);
+    assert.match(first.textContent, /Acústico/);
+    assert.match(first.textContent, /Noche en vivo/);
+    assert.match(first.textContent, /Sala principal/);
+    assert.match(first.textContent, /Desde S\/ 18.50/);
+    assert.equal(first.querySelector('img').getAttribute('src'), card.image);
+    assert.equal(main.querySelector('.catalog-card:last-child a').getAttribute('href'), '/evento/97');
+    assert.equal(find('.home-collections [aria-label="Otros eventos"] .catalog-card__title').textContent, source.title);
+    assert.ok(find('.event-slider__link').getAttribute('aria-label').includes(source.title));
+    assert.equal(document.querySelector('.featured-events__pagination'), null);
+    assert.doesNotMatch(find('.search-bar-city select').textContent, /Sala principal/);
+    const city = find('.search-bar-city select');
+    await act(async () => {
+      city.value = 'lima';
+      city.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    assert.equal(find('.home__events > .home-collection .catalog-card__title').textContent, card.title);
+  } finally { delete catalog.homeCards; }
+});
+
+test('Conciertos recibe la publicación del panel sin recargar y muestra el evento sin afiche', async () => {
+  const path = '/api/category-pages/conciertos';
+  const page = { name: 'Conciertos', layout: { columns: 4 } };
+  responses[path] = { page, cards: [] };
+  await open('/categoria/conciertos');
+  assert.match(find('.category-page__empty').textContent, /Aún no hay publicaciones/);
+  responses[path].cards = [{ ...events[1], category: 'Conciertos', categorySlug: 'conciertos', image: null }];
+  const channel = new BroadcastChannel('merz-catalog');
+  try {
+    await act(async () => {
+      channel.postMessage('refresh');
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    assert.equal(find('.category-page .catalog-card__title').textContent, events[1].title);
+    assert.equal(find('.category-page .catalog-card__link').getAttribute('href'), '/evento/2');
+    assert.ok(find('.category-page .catalog-card__slot'));
+    assert.equal(document.querySelector('.category-page__empty'), null);
+  } finally {
+    channel.close();
+    delete responses[path];
+  }
+});
+
+test('/eventos no mezcla la portada, pagina de diez en diez y regresa a la página elegida', async () => {
+  const exclusive = Array.from({ length: 11 }, (_, i) => ({
+    id: 50 + i, title: 'Exclusivo ' + (i + 1), location: 'Lima', date: today, price: 15, isPageEvent: true,
+  }));
+  const first = { page: 1, pageCount: 1, total: 10, events: exclusive.slice(0, 10) };
+  responses['/api/page-events?pagina=1'] = first;
+  responses['/api/page-events?pagina=2'] = { page: 2, pageCount: 2, total: 11, events: exclusive.slice(10) };
+  responses['/api/page-events/60'] = { event: exclusive[10] };
+  const refresh = () => act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await open('/eventos');
+  assert.equal(document.querySelectorAll('.events-page__card').length, 10);
+  assert.equal(document.querySelector('.events-page__pagination'), null);
+  assert.equal(find('.events-page__title').textContent, 'Exclusivo 1');
+  responses['/api/page-events?pagina=1'] = { ...first, total: 11, pageCount: 2 };
+  await refresh();
+  await click('.events-page__pagination [aria-label="Página 2"]');
+  assert.equal(location.search, '?pagina=2');
+  assert.equal(document.querySelectorAll('.events-page__card').length, 1);
+  assert.equal(find('.events-page__title').textContent, 'Exclusivo 11');
+  await click('.events-page__card-link');
+  assert.equal(location.pathname, '/eventos/60');
+  assert.equal(find('.event-details h1').textContent, 'Exclusivo 11');
+  await click('.event-details__back');
+  assert.equal(location.pathname + location.search, '/eventos?pagina=2');
+  responses['/api/page-events?pagina=2'] = first;
+  responses['/api/page-events?pagina=1'] = first;
+  await refresh();
+  assert.equal(location.search, '');
+  assert.equal(document.querySelector('.events-page__pagination'), null);
+  responses['/api/page-events?pagina=1'] = { page: 1, pageCount: 0, total: 0, events: [] };
+  await refresh();
+  assert.equal(document.querySelector('.events-page__card'), null);
+  assert.ok(find('.events-page__empty'));
+});
+
 test('los filtros se pueden compartir, borrar y cambiar sin perder parámetros ajenos', () => {
   const params = new URLSearchParams('origen=boletin&fecha=otro&pagina=-1');
   assert.deepEqual(readHomeSearch(params), { query: '', city: '', page: 1, dateFilter: 'all' });
