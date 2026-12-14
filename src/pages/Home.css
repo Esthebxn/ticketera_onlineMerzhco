@@ -16,20 +16,11 @@
 }
 
 .home .hero-section {
+  --hero-spacing: clamp(30px, 3.5vw, 64px);
   z-index: 55;
   min-height: 0;
-  padding: calc(var(--navbar-height) + 36px) 20px 34px;
+  padding: calc(var(--navbar-height) + var(--hero-spacing)) 20px var(--hero-spacing);
   background: radial-gradient(ellipse at 80% 10%, var(--brand-dark-accent), transparent 56%), var(--brand-dark);
-}
-
-.home .hero-heading {
-  font-size: clamp(1.65rem, 4vw, 3rem);
-  margin-bottom: 8px;
-  letter-spacing: -.045em;
-}
-
-.home .hero-subtitle {
-  margin-bottom: 20px;
 }
 
 .home .hero-decor-circle,
@@ -86,9 +77,7 @@
 }
 
 .home__promo--giveaway .home__promo-frame {
-  aspect-ratio: 1700 / 536;
-  max-width: 1472px;
-  margin-inline: auto;
+  aspect-ratio: 1700 / 492;
   border-radius: 12px;
   overflow: hidden;
 }
@@ -111,6 +100,74 @@
 .home__promo picture.is-current { opacity: 1; }
 .home__promo-frame > a { position: absolute; inset: 0; }
 
+@media (min-width: 768px) {
+  .home__promo--giveaway .home__promo-frame {
+    max-height: 300px;
+  }
+
+  .home__promo--giveaway img {
+    object-fit: contain;
+  }
+
+  /* Keep the three parts at the original scale. Only the background between them expands. */
+  .home__promo--giveaway [data-giveaway="silver"] {
+    --poster-ratio: 1700 / 536;
+    --left-cut: 45.5%;
+    --right-cut: 74.4%;
+    --footer-cut: var(--left-cut);
+    --stripe: 76%;
+    background:
+      linear-gradient(transparent var(--stripe), white var(--stripe) 94.6%, transparent 94.6%),
+      repeating-conic-gradient(from 4deg at 52% 62%, #ffffff06 0deg 9deg, transparent 9deg 22deg),
+      radial-gradient(ellipse at 45% 75%, #5354a8, #3c3b81 85%);
+  }
+
+  .home__promo--giveaway [data-giveaway="gold"] {
+    --poster-ratio: 1700 / 492;
+    --left-cut: 34.6%;
+    --right-cut: 68.8%;
+    --footer-cut: 38.8%;
+    --stripe: 82.7%;
+    background:
+      linear-gradient(transparent var(--stripe), #c18e29 var(--stripe)),
+      radial-gradient(circle at 24% 38%, #edb45899 1px, transparent 2px) 0 0 / 143px 113px,
+      radial-gradient(circle at 72% 62%, #eb586166 1px, transparent 2px) 0 0 / 91px 157px,
+      radial-gradient(ellipse at center, #241321, #06060e 65%);
+  }
+
+  .home__promo--giveaway [data-giveaway]::before,
+  .home__promo--giveaway [data-giveaway]::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    height: 100%;
+    aspect-ratio: var(--poster-ratio);
+    background: var(--artwork) center / contain no-repeat;
+    pointer-events: none;
+  }
+
+  .home__promo--giveaway [data-giveaway]::before {
+    left: 0;
+    mask:
+      linear-gradient(to right, black calc(var(--left-cut) - 1%), transparent var(--left-cut)) top / 100% var(--stripe) no-repeat,
+      linear-gradient(to right, black calc(var(--footer-cut) - 1%), transparent var(--footer-cut)) bottom / 100% calc(100% - var(--stripe)) no-repeat;
+  }
+
+  .home__promo--giveaway [data-giveaway] img {
+    width: auto;
+    max-width: none;
+    margin-inline: auto;
+    mask:
+      linear-gradient(to right, transparent var(--left-cut), black calc(var(--left-cut) + .7%) calc(var(--right-cut) - .5%), transparent var(--right-cut)) top / 100% var(--stripe) no-repeat,
+      linear-gradient(to right, transparent var(--footer-cut), black calc(var(--footer-cut) + 1%) calc(var(--right-cut) - .5%), transparent var(--right-cut)) bottom / 100% calc(100% - var(--stripe)) no-repeat;
+  }
+
+  .home__promo--giveaway [data-giveaway]::after {
+    right: 0;
+    mask: linear-gradient(to right, transparent var(--right-cut), black calc(var(--right-cut) + .6%));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .home__promo picture { transition: none; }
 }
@@ -125,8 +182,6 @@
   outline: 3px solid var(--primary);
   outline-offset: -4px;
 }
-
-.home__date-filters { padding-inline: 16px; }
 
 .home .home__empty {
   padding: 48px var(--container-padding);
@@ -150,12 +205,6 @@
 }
 
 
-.home .hero-section {
-  padding-top: calc(var(--navbar-height) + 24px);
-  padding-bottom: 22px;
-}
-.home .hero-heading { font-size: clamp(1.45rem, 3.1vw, 2.4rem); }
-.home .hero-subtitle { margin-bottom: 14px; }
 .home__poster-result { display: flex; flex-direction: column; gap: 8px; border-radius: 8px; }
 .home__poster-result strong { overflow-wrap: anywhere; }
 .home__poster-result > span:last-child {
@@ -168,9 +217,10 @@
 }
 .home__date-filters {
   display: flex;
+  justify-content: safe center;
   gap: 8px;
   margin-top: 16px;
-  padding-block: 4px 12px;
+  padding: 4px 16px 12px;
   overflow-x: auto;
 }
 .home__date-filters button {

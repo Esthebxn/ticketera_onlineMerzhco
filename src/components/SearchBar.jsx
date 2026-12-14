@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useRef, useState } from 'react';
 import { Search, MapPin, CalendarDays, Ticket } from 'lucide-react';
 import { formatDate, normalizeSearch } from '../services/eventService';
 import { matchingItems } from '../services/eventSearch';
+import { cardKey } from '../../shared/categoryLayout';
 import './SearchBar.css';
+
+// Unlinked posters use their position as ID. A different poster may later occupy that position.
+const optionKey = (item) => item.type === 'poster' ? cardKey(item) + ':' + item.image : cardKey(item);
 
 const shortDate = (value) => {
   if (!value) return '';
@@ -12,60 +15,75 @@ const shortDate = (value) => {
 };
 
 const SearchBar = ({ onSearch, searchTerm, setSearchTerm, cities, city, onCityChange, items, status, onRefresh }) => {
-  const navigate = useNavigate();
-  const wrapperRef = useRef(null);
-  const [activeIndex, setActiveIndex] = useState(-1);
+  const listRef = useRef(null);
+  const [activeKey, setActiveKey] = useState(null);
   const [focused, setFocused] = useState(false);
   const term = normalizeSearch(searchTerm);
   const isOpen = focused && term.length >= 2;
   const results = isOpen ? matchingItems(items, term) : [];
+  // Publications can change the order while the user is navigating the list.
+  const activeIndex = results.findIndex((item) => optionKey(item) === activeKey);
 
-  useEffect(() => {
-    const closeOutside = (event) => { if (!wrapperRef.current?.contains(event.target)) setFocused(false); };
-    document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, []);
-
-  const openEvent = (event) => {
+  const close = () => {
     setFocused(false);
-    onSearch?.(searchTerm);
-    navigate(event.href);
+    setActiveKey(null);
+  };
+  const openEvent = (event) => {
+    close();
+    onSearch(searchTerm, event);
   };
   const handleSubmit = (event) => {
     event.preventDefault();
     onRefresh();
-    onSearch?.(searchTerm);
-    setFocused(false);
+    onSearch(searchTerm);
+    close();
   };
   const handleKeyDown = (event) => {
-    if (event.key === 'Enter' && isOpen && activeIndex >= 0 && results[activeIndex]) { event.preventDefault(); openEvent(results[activeIndex]); }
-    if (event.key === 'ArrowDown' && results.length) { event.preventDefault(); setActiveIndex((index) => (index + 1) % results.length); }
-    if (event.key === 'ArrowUp' && results.length) { event.preventDefault(); setActiveIndex((index) => index <= 0 ? results.length - 1 : index - 1); }
-    if (event.key === 'Escape') setFocused(false);
+    if (event.nativeEvent.isComposing) return;
+    if (event.key === 'Enter' && activeIndex >= 0) {
+      event.preventDefault();
+      openEvent(results[activeIndex]);
+    } else if (event.key === 'Escape' && isOpen) {
+      event.preventDefault();
+      close();
+    } else if (term.length >= 2 && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+      event.preventDefault();
+      setFocused(true);
+      if (!results.length) return;
+      const next = event.key === 'ArrowDown' ? (activeIndex + 1) % results.length
+        : activeIndex <= 0 ? results.length - 1 : activeIndex - 1;
+      setActiveKey(optionKey(results[next]));
+      listRef.current.children[next].scrollIntoView({ block: 'nearest' });
+    }
   };
 
-  return <div className="search-bar-wrapper" ref={wrapperRef}>
+  return <div className="search-bar-wrapper">
     <form className="search-bar" onSubmit={handleSubmit} role="search">
       <Search className="search-bar-icon" size={20} />
       <input type="search" className="search-bar-input" placeholder="Evento, artista o lugar" value={searchTerm}
-        onChange={(event) => { setSearchTerm(event.target.value); setActiveIndex(-1); setFocused(true); if (!event.target.value.trim()) onSearch?.(''); }}
-        onFocus={() => { setFocused(true); setActiveIndex(-1); onRefresh(); }} onKeyDown={handleKeyDown}
-        autoComplete="off" aria-label="Buscar eventos" aria-expanded={isOpen} aria-controls="event-search-results" />
+        onChange={(event) => { setSearchTerm(event.target.value); setActiveKey(null); setFocused(true); if (!event.target.value.trim()) onSearch(''); }}
+        onFocus={() => { setFocused(true); onRefresh(); }} onClick={() => setFocused(true)} onBlur={close} onKeyDown={handleKeyDown}
+        autoComplete="off" role="combobox" aria-label="Buscar eventos" aria-expanded={isOpen} aria-autocomplete="list"
+        aria-controls={isOpen ? 'event-search-results' : undefined}
+        aria-activedescendant={activeIndex >= 0 ? 'event-option-' + activeIndex : undefined} />
       <label className="search-bar-city">
         <MapPin size={17} aria-hidden="true" />
-        <select aria-label="Ciudad" value={city} onChange={(event) => { onCityChange(event.target.value); setActiveIndex(-1); setFocused(false); }}>
+        <select aria-label="Ciudad" value={city} onChange={(event) => onCityChange(event.target.value)}>
           <option value="">Todas las ciudades</option>
           {cities.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
       <button type="submit" className="search-bar-button">Buscar</button>
     </form>
-    {isOpen && <section className="search-results" id="event-search-results" aria-label="Resultados de búsqueda">
+    {isOpen && <section className="search-results" aria-label="Resultados de búsqueda">
       <header className="search-results__header" aria-live="polite">{results.length} {results.length === 1 ? 'resultado' : 'resultados'}</header>
-      <div className="search-results__list">
-        {results.length === 0 && <p className="search-results__message">{status === 'loading' ? 'Buscando eventos…'
-          : status === 'error' ? 'No se pudieron cargar los eventos.' : `No encontramos eventos para “${searchTerm}”.`}</p>}
-        {results.map((event, index) => <button key={`${event.type}-${event.id}`} className={`search-result ${index === activeIndex ? 'is-active' : ''}`} onMouseEnter={() => setActiveIndex(index)} onMouseDown={(clickEvent) => clickEvent.preventDefault()} onClick={() => openEvent(event)}>
+      {results.length === 0 && <p className="search-results__message" role="status">{status === 'loading' ? 'Buscando eventos…'
+        : status === 'error' ? 'No se pudieron cargar los eventos.' : `No encontramos eventos para “${searchTerm}”.`}</p>}
+      <div ref={listRef} className="search-results__list" id="event-search-results" role="listbox" aria-label="Sugerencias">
+        {results.map((event, index) => <button key={optionKey(event)} type="button" role="option" tabIndex={-1}
+          id={'event-option-' + index} aria-selected={index === activeIndex}
+          className={`search-result ${index === activeIndex ? 'is-active' : ''}`}
+          onMouseMove={() => setActiveKey(optionKey(event))} onMouseDown={(clickEvent) => clickEvent.preventDefault()} onClick={() => openEvent(event)}>
           <span className="search-result__image">{event.image ? <img src={event.image} alt="" /> : <Ticket size={22} />}</span>
           <span className="search-result__copy">
             <strong>{event.title}</strong>

@@ -321,6 +321,21 @@
 .admin-placement-tools .admin-category-tabs { margin: 0; }
 .admin-placement-tools .admin-search { flex: 1 1 240px; }
 .admin-placement-status { display: flex; align-items: center; gap: 8px; }
+.admin-placement-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.admin-placement-group + .admin-placement-group { margin-top: 28px; }
+.admin-placement-group > h2 { margin-bottom: 14px; }
+.admin-slider-card > .admin-match-poster {
+  flex: none;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  background: linear-gradient(135deg, #1c2d44, #254d4a);
+  color: white;
+}
+.admin-category-list h3, .admin-slider-card { overflow-wrap: anywhere; }
+.admin-category-list .admin-placement-status small { color: var(--muted); }
 .admin-slider-card footer { flex-wrap: wrap; }
 .admin-category-cover { margin-bottom: 16px; padding: 14px 18px; }
 .admin-category-page-form { padding: 20px 0 4px; }

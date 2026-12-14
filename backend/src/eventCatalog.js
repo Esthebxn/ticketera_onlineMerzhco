@@ -20,12 +20,14 @@ export async function publishedEvents({ slug, featured, id } = {}, db = pool) {
       DATE_FORMAT(e.event_date,'%Y-%m-%d') AS date,TIME_FORMAT(e.event_time,'%H:%i') AS time,
       c.id AS categoryId,c.name AS category,c.slug AS categorySlug,
       (SELECT JSON_ARRAYAGG(x.category_id) FROM event_extra_categories x WHERE x.event_id=e.id) AS extraCategoryIds,
-      e.location,e.price,e.currency,e.is_featured AS isFeatured,e.is_on_home AS isOnHome
+      e.location,e.price,e.currency,e.is_featured AS isFeatured,e.is_on_home AS isOnHome,
+      e.is_in_collections AS isInCollections
     FROM events e LEFT JOIN categories c ON c.id=e.category_id
     WHERE ${clauses.join(' AND ')} ORDER BY e.event_date,e.event_time,e.id`, params);
   return rows.map(({ extraCategoryIds, ...event }) => ({
     ...event,
     isOnHome: Boolean(event.isOnHome),
+    isInCollections: Boolean(event.isInCollections),
     extraCategoryIds: typeof extraCategoryIds === 'string' ? JSON.parse(extraCategoryIds) : extraCategoryIds ?? [],
   }));
 }
@@ -36,7 +38,9 @@ function invalid(message, status = 400) {
 
 // A placement switch must never overwrite edits to the event or its categories.
 export async function updatePlacement(db, id, field, value) {
-  const column = field === 'isOnHome' ? 'is_on_home' : field === 'isFeatured' ? 'is_featured' : null;
+  const column = new Map([
+    ['isOnHome', 'is_on_home'], ['isFeatured', 'is_featured'], ['isInCollections', 'is_in_collections'],
+  ]).get(field);
   if (!column || typeof value !== 'boolean') throw invalid('Indica si el evento debe mostrarse en esta sección.');
   const [result] = await db.execute(`UPDATE events SET ${column}=? WHERE id=? AND is_published=TRUE`, [value, id]);
   if (!result.affectedRows) throw invalid('Evento no encontrado.', 404);
@@ -73,8 +77,9 @@ export async function writeEvent(db, body, userId, id) {
     }
   } else {
     const [result] = await db.execute(`INSERT INTO events (title,image_url,seat_map_url,event_date,event_time,
-      category_id,location,price,currency,is_featured,is_published,is_on_home,created_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      [...fields, body.isOnHome === true, userId]);
+      category_id,location,price,currency,is_featured,is_published,is_on_home,is_in_collections,created_by)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [...fields, body.isOnHome === true, body.isInCollections === true, userId]);
     eventId = result.insertId;
   }
   if (extras.length) {

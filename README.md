@@ -20,24 +20,20 @@ La base local se llama `Merz_anuncios`. El API usa el usuario local `merz_app`; 
 
 ## Panel y API
 
-El panel está en `dashboard/`, con Vite, dependencias y build propios. Los cambios de eventos, partidos, categorías, afiches y textos se guardan en MySQL y la web pública los lee desde el API. Las imágenes cargadas quedan en `backend/uploads` y sus metadatos en MySQL.
+El panel está en `dashboard/` y cuenta con su propio proyecto Vite. Las imágenes cargadas quedan en `backend/uploads` y sus metadatos en MySQL.
 
 Registro, inicio de sesión y pedidos pendientes usan la base de datos. Para cobrar de verdad aún falta integrar una pasarela de pago.
 
 ### Publicación en portada
 
-En **Diseño del sitio**, usa **Eventos de inicio** para elegir las tarjetas de la portada y **Carrusel** para elegir los afiches. Los dos controles son independientes. Ocultar un evento en cualquiera de esas secciones conserva su publicación en las categorías seleccionadas.
+- **Colecciones** permite editar partidos y eventos. Cada fila muestra las primeras cuatro tarjetas activas que coincidan con los filtros. Los partidos y los eventos de fútbol y deportes aparecen en la primera fila. El resto aparece en **Otros eventos**.
+- **Categorías** permite crear, renombrar y ocultar botones del menú. Cambiar el nombre conserva el enlace y ocultar el botón conserva la página.
+- **Catálogo de eventos** controla las tarjetas de **Eventos** en la portada. El catálogo y las dos filas de colecciones se muestran sin paginación.
+- **Slider** permite activar los afiches del carrusel. Si falta una imagen se muestran el título, la fecha y el lugar.
 
-El carrusel incluye todos los eventos activados para la ciudad elegida. Si un afiche falta o no carga, se muestran el nombre del evento, su fecha y el lugar.
+La visibilidad de cada sección se guarda por separado. Al editar los datos de un evento cambian en todos los lugares donde esté publicado. Los afiches de las páginas de categoría y los banners guardados siguen disponibles en la web.
 
-### Afiches por categoría
-
-En **Eventos por categoría**, abre la pestaña que quieres editar. Cada sección comienza vacía y se guarda por separado, incluida **Todas las categorías**. Publicar en **Cumbia** solo modifica Cumbia. Los eventos y partidos del catálogo están disponibles para vincularlos a los afiches que elijas.
-
-1. Pulsa **Añadir afiche** y sube una imagen o elígela de la biblioteca. Puedes mostrar la imagen sola o vincular un evento de esa categoría para incluir sus datos y el acceso a entradas.
-2. Elige el formato, ajusta el encuadre y pulsa **Aplicar al diseño**. Para cambiar una imagen después, pulsa **Diseño** en su tarjeta.
-3. Ajusta los afiches por fila y usa las flechas para cambiar el orden. En pantallas pequeñas se reduce la cantidad de columnas y se conserva la secuencia.
-4. Pulsa **Guardar y publicar**. Los borradores se conservan al cambiar de pestaña dentro del panel hasta que lo recargues. Quitar un afiche de la cuadrícula conserva el archivo en la biblioteca.
+Con dos o más eventos, el carrusel avanza cada 5 segundos y vuelve al primero al terminar. El botón de la esquina inferior derecha permite pausar o reanudar el recorrido. Al cambiar de pestaña se detiene hasta que vuelvas. Si tienes activada la opción de reducir movimiento, puedes iniciar el recorrido con el botón de reproducción.
 
 ### Buscador de inicio
 
@@ -45,21 +41,21 @@ Cada evento o partido publicado entra automáticamente en el buscador, aunque es
 
 Los afiches sin evento se buscan por descripción y categoría, y abren la imagen en su sección. Como carecen de fecha y ciudad, se muestran al buscar con **Todas las fechas** y **Todas las ciudades**.
 
+Al pulsar **Buscar** o elegir una sugerencia, la dirección conserva la consulta, la ciudad, el filtro de fecha y la página de resultados. Puedes copiarla para compartir la búsqueda o usar **Volver a resultados** en la ficha. Cambiar un filtro devuelve la lista a la primera página. Los filtros **Hoy**, **Mañana** y **Este fin de semana** se calculan al abrir el enlace según la hora de Lima.
+
+Usa las flechas ↑ y ↓ para recorrer las sugerencias, **Enter** para abrir una y **Escape** para cerrar la lista sin borrar el texto.
+
 La web consulta `/api/search-catalog` al abrir el buscador y al buscar. También escucha los cambios del panel en otras pestañas del mismo origen y actualiza el catálogo cada 8 segundos mientras la página está visible.
 
 ### Banners publicitarios
 
-En **Diseño del sitio → Banners**, elige **Superior**, **Intermedio** o **Inferior**. El espacio inferior aparece debajo de «VER MÁS». Cada espacio tiene su propia lista de anuncios y se guarda por separado con **Guardar banner**.
-
-Puedes subir imágenes, elegirlas de la biblioteca o pegar un enlace HTTPS. La versión para celular es opcional. El enlace de cada anuncio admite rutas internas como `/eventos` y direcciones HTTPS. Déjalo vacío si solo quieres mostrar la imagen.
-
-Las dos imágenes iniciales del banner inferior abren `/sorteos/iphone-18-pro` en la misma pestaña. En **Inferior** puedes ver la página del sorteo y volver a asignarla a un anuncio. La página permite copiar el enlace y guardar la fecha en el calendario. El contenido de la página es independiente de las imágenes del banner.
+Los banners superior, intermedio e inferior se conservan en la web pública. Las dos imágenes iniciales del banner inferior abren `/sorteos/iphone-18-pro`.
 
 Un anuncio queda fijo. Con dos o más, la portada los alterna en el orden elegido cada 2 a 60 segundos. Los cambios se guardan en `site_settings` y la portada los consulta cada 8 segundos mientras está visible. Los archivos iniciales están en `public/banners`.
 
 ### Pruebas locales
 
-Desde la raíz del proyecto, ejecuta `npm.cmd test` para verificar la navegación del carrusel, la precarga de imágenes y la presentación sin afiche.
+Desde la raíz del proyecto, ejecuta `npm.cmd test` para verificar el carrusel, los filtros del buscador, las sugerencias y el regreso a los resultados. Las pruebas de navegación usan jsdom y un catálogo simulado.
 
 Para comprobar la publicación por categoría y los controles de portada, ejecuta `npm.cmd run test:catalog --prefix backend`. Esta prueba requiere el esquema de MariaDB configurado en `backend/.env` y permiso para crear tablas temporales. Los datos de prueba se descartan al cerrar la conexión.
 

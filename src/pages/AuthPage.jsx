@@ -1,11 +1,10 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { Ticket, Mail, LockKeyhole, UserRound, Eye, EyeOff } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Ticket, Mail, LockKeyhole, UserRound, Eye, EyeOff } from 'lucide-react';
 import './AuthPage.css';
 import { apiRequest } from '../services/api';
 
-export default function AuthPage() {
-  const registering = useLocation().pathname === '/registro';
+export default function AuthPage({ registering = false }) {
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -28,7 +27,8 @@ export default function AuthPage() {
     }).catch((error) => setMessage(error.message)).finally(() => setLoading(false));
   };
 
-  return <section className="auth-page">
+  return <main className="auth-page">
+    <Link className="auth-home" to="/"><ArrowLeft size={20} aria-hidden="true" />Volver al inicio</Link>
     <div className="auth-card">
       <Link to="/" className="auth-brand"><Ticket size={25} /><span>Merz Publicidad</span></Link>
       <div className="auth-heading"><span className="auth-eyebrow">TU PRÓXIMO PLAN TE ESPERA</span><h1>{registering ? 'Crea tu cuenta' : 'Qué bueno verte'}</h1><p>{registering ? 'Regístrate para guardar tus eventos favoritos y tener tus entradas a mano.' : 'Inicia sesión para continuar con tus eventos favoritos.'}</p></div>
@@ -41,8 +41,7 @@ export default function AuthPage() {
         {message && <p className="auth-message" role="status">{message}</p>}
       </form>
       <p className="auth-switch">{registering ? '¿Ya tienes cuenta?' : '¿Todavía no tienes cuenta?'} <Link to={registering ? '/iniciar-sesion' : '/registro'}>{registering ? 'Inicia sesión' : 'Regístrate'}</Link></p>
-      <Link className="auth-home" to="/">Volver a descubrir eventos</Link>
     </div>
     <aside className="auth-aside"><div><span>VIVE ALGO NUEVO</span><h2>Las mejores historias empiezan con un plan.</h2><p>Encuentra conciertos, cultura, deporte y experiencias cerca de ti.</p></div></aside>
-  </section>;
+  </main>;
 }

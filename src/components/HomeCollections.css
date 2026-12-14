@@ -1,20 +1,21 @@
+.home__events .home-collection {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
 .home__events > .home-collection {
-  width: min(92.9%, 1180px);
-  margin: 0 auto;
-  padding: 12px 0 14px;
+  padding: 12px 16px 14px;
 }
 
 .home-collections {
-  width: 100%;
-  padding: 4px min(3.55%, 20px) 28px;
-  display: grid;
-  gap: 26px 40px;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 880px), 1fr));
-  color: #17172d;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  padding: 8px 16px 32px;
 }
 
 .home-collections > .home-collection {
-  max-width: none;
   padding: 0;
 }
 
@@ -35,13 +36,14 @@
 }
 
 .home-collection .featured-events__grid {
-  grid-template-columns: repeat(4, minmax(0, var(--home-card-width, 1fr)));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: clamp(12px, 1.6vw, 22px);
 }
 
-.home-collections .featured-events__grid {
-  --home-card-width: 280px;
-  justify-content: space-between;
+.home-collection .catalog-card__title,
+.home-collection .catalog-card__location {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .home-collection .catalog-card__link,
@@ -52,6 +54,48 @@
 .home-collection .catalog-card__link:focus-visible {
   outline: 3px solid var(--primary);
   outline-offset: 2px;
+}
+
+/* On wide screens keep four events per row and use the extra width for their details. */
+@media (min-width: 1360px) {
+  .home-collection .catalog-card__link {
+    display: grid;
+    grid-template-columns: min(44%, 264px) minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr auto;
+    gap: 6px clamp(12px, .8vw, 18px);
+    padding: 10px;
+  }
+
+  .home-collection .catalog-card__poster {
+    grid-row: 1 / -1;
+    align-self: center;
+  }
+
+  .home-collection .catalog-card__meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .home-collection .catalog-card__date {
+    font-size: clamp(.7rem, 3cqw, .82rem);
+  }
+
+  .home-collection .catalog-card__title {
+    font-size: clamp(.9rem, 3.8cqw, 1.1rem);
+    line-height: 1.25;
+  }
+
+  .home-collection .catalog-card__location {
+    color: #655e67;
+    font-size: clamp(.78rem, 3.2cqw, .9rem);
+  }
+
+  .home-collection .catalog-card__price {
+    font-size: clamp(.85rem, 3.5cqw, 1rem);
+    font-weight: 700;
+  }
 }
 
 .collection-poster {
@@ -133,12 +177,10 @@
   .home-collections { gap: 22px; }
   .home-collection .featured-events__header { margin-bottom: 13px; }
   .home-collection .featured-events__grid {
-    grid-template-columns: repeat(2, minmax(0, var(--home-card-width, 1fr)));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px 10px;
   }
-  .home-collection .catalog-card__title {
-    white-space: normal;
-    overflow-wrap: anywhere;
+  .home__events > .home-collection .catalog-card__title {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;

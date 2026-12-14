@@ -5,6 +5,7 @@ import FeaturedEvents from '../components/FeaturedEvents';
 import CatalogCard from '../components/CatalogCard';
 import { apiRequest } from '../services/api';
 import { eventCity, normalizeSearch } from '../services/eventService';
+import { eventBackLink } from '../services/homeSearch';
 import { defaultLayout, categoryPageSize } from '../../shared/categoryLayout';
 import CategoryArtwork from '../../shared/CategoryArtwork';
 import './CategoryPage.css';
@@ -64,7 +65,7 @@ function CategoryContent({ slug }) {
   }, [slug, attempt]);
 
   const { page, cards = [], error } = result ?? {};
-  const { hash } = useLocation();
+  const { hash, state } = useLocation();
   const loaded = Boolean(page);
   useEffect(() => {
     if (loaded && /^#afiche-\d+$/.test(hash)) {
@@ -82,7 +83,7 @@ function CategoryContent({ slug }) {
     const next = new URLSearchParams();
     if (cityKey) next.set('ciudad', cityKey);
     if (nextPage > 1) next.set('pagina', String(nextPage));
-    setParams(next);
+    setParams(next, { state });
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
@@ -91,7 +92,9 @@ function CategoryContent({ slug }) {
       <section className="category-page__content" aria-label={page?.heroTitle || page?.name || 'Eventos'}
         style={{ '--category-columns': layout.columns }}>
         <header className="category-page__heading">
-          <Link to="/" className="category-page__back"><ArrowLeft size={17} aria-hidden="true" /> Regresar al inicio</Link>
+          <Link to={eventBackLink(state)} className="category-page__back">
+            <ArrowLeft size={17} aria-hidden="true" /> {state?.homeSearch ? 'Volver a resultados' : 'Regresar al inicio'}
+          </Link>
           {page && cities.length > 0 && (
             <label className="category-page__city">
               {city?.label || 'Todas las ciudades'}<ChevronDown size={18} aria-hidden="true" />

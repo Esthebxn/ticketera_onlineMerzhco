@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import EventLink from './EventLink';
 import { Trophy, Calendar, Clock, MapPin, ArrowRight } from 'lucide-react';
 import { footballEvents, formatDate, formatPrice } from '../services/eventService';
 import './FootballEvents.css';
@@ -19,11 +20,11 @@ const FootballEvents = ({ events = footballEvents, showAllLink = false }) => {
         <div className="football-events__grid">
           {events.map((match) => (
             <div key={match.id} className="football-card">
-              <Link className="football-card__teams" to={`/partido/${match.id}`}>
+              <EventLink className="football-card__teams" to={`/partido/${match.id}`}>
                 <span className="football-card__team-name">{match.homeTeam}</span>
                 <span className="football-card__vs">vs</span>
                 <span className="football-card__team-name">{match.awayTeam}</span>
-              </Link>
+              </EventLink>
               <div className="football-card__info">
                 <div className="football-card__info-row">
                   <Calendar size={16} />

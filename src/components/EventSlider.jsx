@@ -1,11 +1,14 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import EventLink from './EventLink';
+import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
 import { formatEventSchedule } from '../services/eventService';
 import { nextSlide, slideIndexes } from './sliderNavigation';
 import './EventSlider.css';
 
 const previewMotion = import.meta.env.DEV && import.meta.env.VITE_PREVIEW_CAROUSEL_MOTION === 'true';
+const slideDelay = 5000;
+const reducedMotion = () => !previewMotion && typeof window !== 'undefined'
+  && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
 function SlideArtwork({ event, state }) {
   const [failed, setFailed] = useState(false);
@@ -25,10 +28,30 @@ export default function EventSlider({ events: slides = [] }) {
   const trackRef = useRef(null);
   const activeDot = useRef(null);
   const queuedSteps = useRef(0);
+  const [paused, setPaused] = useState(reducedMotion);
   const [{ active, previous, direction }, setSlide] = useState({ active: 0, previous: null, direction: 1 });
   const count = slides.length;
 
   const slideIndex = count ? active % count : 0;
+  const slideId = slides[slideIndex]?.id;
+
+  useEffect(() => {
+    if (count < 2 || paused) return;
+    let timer;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+      timer = window.setTimeout(() => {
+        if (!document.hidden) setSlide(nextSlide(slideIndex, 1, count));
+      }, slideDelay);
+    };
+    schedule();
+    document.addEventListener('visibilitychange', schedule);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', schedule);
+    };
+  }, [count, slideIndex, slideId, paused]);
 
   useLayoutEffect(() => {
     const dot = activeDot.current;
@@ -39,7 +62,7 @@ export default function EventSlider({ events: slides = [] }) {
 
   useLayoutEffect(() => {
     if (previous === null || previous >= count || previous === slideIndex) return;
-    if (!previewMotion && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion() || !trackRef.current.animate) return;
 
     const animation = trackRef.current.animate(
       [
@@ -61,7 +84,7 @@ export default function EventSlider({ events: slides = [] }) {
   if (!count) return null;
   const event = slides[slideIndex];
   const move = (step, fromDot = false) => {
-    const [running] = trackRef.current.getAnimations();
+    const [running] = trackRef.current.getAnimations?.() ?? [];
     if (running) {
       // Termina el desplazamiento actual antes de mostrar la última selección.
       queuedSteps.current = fromDot ? step : (queuedSteps.current + step) % count;
@@ -74,7 +97,15 @@ export default function EventSlider({ events: slides = [] }) {
 
   return (
     <section className="event-carousel event-slider" aria-label="Eventos recomendados">
-      <Link className="event-slider__link" to={`/evento-destacado/${event.id}`} aria-label={`Ver evento: ${event.title}`}
+      {count > 1 && (
+        <button type="button" className="event-slider__playback"
+          aria-label={paused ? 'Reanudar carrusel' : 'Pausar carrusel'}
+          onClick={() => setPaused((value) => !value)}>
+          {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
+        </button>
+      )}
+      <EventLink className="event-slider__link" to={`/evento-destacado/${event.id}`} aria-label={`Ver evento: ${event.title}`}
+        onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setPaused(true); }}
         style={{ '--direction': direction }}>
         <div className="event-slider__track" ref={trackRef}>
           {slideIndexes(slideIndex, previous, count).map((index) => {
@@ -84,7 +115,7 @@ export default function EventSlider({ events: slides = [] }) {
             return <SlideArtwork key={`${slide.id}:${slide.image}`} event={slide} state={state} />;
           })}
         </div>
-      </Link>
+      </EventLink>
       {count > 1 && (
         <>
           <button type="button" className="event-slider__arrow event-slider__arrow--prev"

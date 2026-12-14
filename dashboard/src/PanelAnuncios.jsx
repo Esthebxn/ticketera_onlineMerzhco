@@ -1,46 +1,30 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  LayoutDashboard, CalendarDays, Trophy, Tags, Images, Users, PanelsTopLeft, Plus, Pencil,
-  Trash2, Check, Menu, LogOut, Image, ShoppingCart, FileText, PanelLeft, ChevronRight,
-  ArrowRight, Upload, Settings2, X, Search, FolderOpen, Link2, RefreshCw, House, GalleryHorizontal,
+  CalendarDays, Tags, Images, Plus, Pencil, Check, Menu, LogOut, PanelLeft, ChevronRight,
+  ArrowRight, Upload, X, Search, RefreshCw, LayoutGrid, Trophy,
 } from 'lucide-react';
-import DashboardOverview from './DashboardOverview';
-import { Brand, Confirmation, Empty, Heading, LocalUploadPicker, Poster, SearchResults, SearchBox, ViewSite } from './AdminUI';
-import BannersPanel from './BannersPanel';
-import CategoryGridEditor from './CategoryGridEditor';
+import { Brand, Empty, Heading, LocalUploadPicker, Poster, SearchResults, SearchBox, ViewSite } from './AdminUI';
 import { clean, dateLabel, price } from './format';
-import { SubmissionsPanel, UsersPanel, OrdersPanel } from './ManagementPanels';
 import { apiRequest, getPanelToken, localPanelAccess } from './api';
+import { cardKey } from '../../shared/categoryLayout';
+import { groupHomeCollections } from '../../shared/homeCollections';
 import './PanelAnuncios.css';
 
 const publicSiteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL || (
   import.meta.env.DEV && !['5173', '5174'].includes(window.location.port) ? 'http://localhost:5173' : window.location.origin
 )).replace(/\/$/, '');
-const overviewNav = { id: 'overview', label: 'Resumen', icon: LayoutDashboard };
-const navGroups = [
-  { label: 'Publicación', items: [
-    { id: 'events', label: 'Eventos', icon: CalendarDays },
-    { id: 'categories', label: 'Categorías', icon: Tags },
-    { id: 'categoryPages', label: 'Eventos por categoría', icon: PanelsTopLeft },
-    { id: 'football', label: 'Fútbol', icon: Trophy },
-  ] },
-  { label: 'Diseño del sitio', items: [
-    { id: 'homeEvents', label: 'Eventos de inicio', icon: House },
-    { id: 'slider', label: 'Carrusel', icon: Images },
-    { id: 'banners', label: 'Banners', icon: GalleryHorizontal },
-    { id: 'content', label: 'Portada y pie', icon: Settings2 },
-    { id: 'images', label: 'Imágenes', icon: Image },
-  ] },
-  { label: 'Gestión', items: [
-    { id: 'submissions', label: 'Propuestas', icon: FileText },
-    { id: 'orders', label: 'Pedidos', icon: ShoppingCart },
-    { id: 'users', label: 'Usuarios', icon: Users },
-  ] },
+const navItems = [
+  { id: 'collections', label: 'Colecciones', icon: LayoutGrid, field: 'isInCollections', path: 'collections',
+    description: 'Cada fila muestra las primeras cuatro tarjetas activas que coincidan con los filtros. La categoría principal determina la fila.' },
+  { id: 'categories', label: 'Categorías', icon: Tags, field: 'isInNav' },
+  { id: 'homeEvents', label: 'Catálogo de eventos', icon: CalendarDays, field: 'isOnHome', path: 'home',
+    description: 'Elige las tarjetas de la sección «Eventos» de inicio. Cada tarjeta se puede mostrar también en Colecciones y en el Slider.' },
+  { id: 'slider', label: 'Slider', icon: Images, field: 'isFeatured', path: 'featured',
+    description: 'Elige los afiches del carrusel de inicio. Usa una imagen horizontal para aprovechar el ancho del slider.' },
 ];
-const navItems = [overviewNav, ...navGroups.flatMap(({ items }) => items)];
 const emptyEvent = { title: '', categoryId: '', extraCategoryIds: [], date: '', time: '', location: '', price: '', image: '', seatMap: '' };
-const allCategories = { slug: 'todas', name: 'Todas las categorías' };
+const emptyMatch = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '' };
 
 function categoryListings(event, categories) {
   const selectedIds = new Set([event.categoryId, ...(event.extraCategoryIds || [])]);
@@ -50,16 +34,7 @@ function categoryListings(event, categories) {
 function matchesEvent(event, categories, term) {
   if (!term) return true;
   const names = categoryListings(event, categories).map((item) => item.name);
-  return clean([event.title, event.location, ...names].join(' ')).includes(term);
-}
-
-function eventsByCategory(events, categories) {
-  const groups = new Map([[allCategories.slug, events]]);
-  for (const category of categories) groups.set(category.slug, []);
-  for (const event of events) {
-    for (const category of categoryListings(event, categories)) groups.get(category.slug).push(event);
-  }
-  return groups;
+  return clean([event.title, event.location, event.category, ...names].join(' ')).includes(term);
 }
 
 export default function PanelAnuncios() {
@@ -123,42 +98,32 @@ function AdminLogin({ onSuccess }) {
 
 function Dashboard({ user }) {
   const [params, setParams] = useSearchParams();
-  const activeNav = navItems.find(({ id }) => id === params.get('seccion')) || overviewNav;
+  const activeNav = navItems.find(({ id }) => id === params.get('seccion')) || navItems[0];
   const section = activeNav.id;
   const [events, setEvents] = useState([]);
-  const [submissions, setSubmissions] = useState([]);
-  const [inquiries, setInquiries] = useState([]);
   const [matches, setMatches] = useState([]);
   const [categories, setCategories] = useState([]);
-  const [categoryPages, setCategoryPages] = useState([]);
-  const [categoryDrafts, setCategoryDrafts] = useState({});
   const [uploadedImages, setUploadedImages] = useState([]);
-  const [banners, setBanners] = useState(null);
-  const [content, setContent] = useState({});
   const [query, setQuery] = useState('');
-  const [revision, setRevision] = useState(0);
   const searchInput = useRef(null);
   const editor = params.get('editor');
-  const form = editor === 'nuevo' ? {
-    ...emptyEvent, categoryId: Number(params.get('principal')) || '',
-    isOnHome: section === 'homeEvents', isFeatured: section === 'slider',
-  } : events.find((item) => String(item.id) === editor);
+  const editingMatch = section === 'collections' && editor?.startsWith('partido-');
+  const form = editingMatch
+    ? (editor === 'partido-nuevo' ? emptyMatch : matches.find((item) => 'partido-' + item.id === editor))
+    : (editor === 'nuevo' ? { ...emptyEvent, [activeNav.field]: true } : events.find((item) => String(item.id) === editor));
   const setForm = (item) => {
-    const next = new URLSearchParams(params);
-    next.delete('principal');
+    const next = { seccion: section };
     if (item) {
-      next.set('editor', item.id || 'nuevo');
-      if (!item.id && item.categoryId) next.set('principal', item.categoryId);
-    } else next.delete('editor');
+      const id = item.id || 'nuevo';
+      next.editor = item.type === 'football' ? 'partido-' + id : id;
+    }
     setParams(next, { replace: !item });
-    setConfirmation(null);
     setQuery('');
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
   const [notice, setNotice] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [confirmation, setConfirmation] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
   const menuRef = useRef(null);
   const closeRef = useRef(null);
@@ -166,22 +131,15 @@ function Dashboard({ user }) {
   const [loadWarnings, setLoadWarnings] = useState([]);
   const noticeTimer = useRef(null);
   const latestRefresh = useRef(0);
-  const groupedEvents = useMemo(() => eventsByCategory(events, categories), [events, categories]);
-  const selectedCategory = categories.find(({ slug }) => slug === params.get('categoria')) || allCategories;
   const selectCategory = (slug) => {
-    setConfirmation(null);
-    setParams({ seccion: 'categoryPages', categoria: slug });
+    setParams(slug ? { seccion: 'categories', categoria: slug } : { seccion: 'categories' });
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
-  const newEvent = (category = allCategories) => setForm({ categoryId: category.id });
   const setSection = (id) => {
     setSidebarOpen(false);
     setQuery('');
-    setConfirmation(null);
-    if (id !== section || editor) {
-      setParams(id === 'overview' ? {} : { seccion: id });
-      window.scrollTo({ top: 0, behavior: 'instant' });
-    }
+    setParams({ seccion: id });
+    window.scrollTo({ top: 0, behavior: 'instant' });
   };
 
   useEffect(() => {
@@ -218,8 +176,8 @@ function Dashboard({ user }) {
   }, [editor]);
 
   useEffect(() => {
-    if (confirmation || notice) window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [confirmation, notice]);
+    if (notice) window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [notice]);
 
   const refresh = async () => {
     const requestId = ++latestRefresh.current;
@@ -227,14 +185,7 @@ function Dashboard({ user }) {
       ['eventos', '/api/events', ({ events }) => setEvents(events.map((event) => ({ ...event, isFeatured: Boolean(event.isFeatured), currency: event.currency === 'PEN' ? 'S/' : event.currency })))],
       ['partidos', '/api/football', ({ matches }) => setMatches(matches.map((match) => ({ ...match, currency: match.currency === 'PEN' ? 'S/' : match.currency })))],
       ['categorías', '/api/categories', ({ categories }) => setCategories(categories)],
-      ['textos', '/api/settings', ({ content }) => setContent(content)],
-      ['banners', '/api/banners', ({ banners }) => setBanners(banners)],
-      ['propuestas', '/api/event-submissions', ({ submissions, inquiries = [] }) => {
-        setSubmissions(submissions);
-        setInquiries(inquiries);
-      }],
       ['imágenes', '/api/images', ({ images }) => setUploadedImages(images)],
-      ['páginas de categoría', '/api/category-pages', ({ pages }) => setCategoryPages(pages)],
     ];
     const results = await Promise.allSettled(resources.map(([, path, apply]) => apiRequest(path).then((data) => {
       if (requestId === latestRefresh.current) apply(data);
@@ -257,28 +208,35 @@ function Dashboard({ user }) {
     setNotice({ message, kind });
     if (kind === 'success') noticeTimer.current = window.setTimeout(() => setNotice(null), 3200);
   };
-  const saveEvent = async (event) => {
-    const payload = { ...event, price: Number(event.price) || 0, currency: event.currency === 'S/' ? 'PEN' : event.currency || 'PEN', isPublished: true };
-    await apiRequest(event.id ? `/api/events/${event.id}` : '/api/events', { method: event.id ? 'PUT' : 'POST', body: JSON.stringify(payload) });
-    if (editor) setForm(null);
+  const saveEvent = async (record) => {
+    const path = editingMatch ? '/api/football' : '/api/events';
+    const payload = { ...record, price: Number(record.price), currency: record.currency === 'S/' ? 'PEN' : record.currency || 'PEN' };
+    await apiRequest(record.id ? path + '/' + record.id : path, {
+      method: record.id ? 'PUT' : 'POST', body: JSON.stringify(payload),
+    });
+    setForm(null);
     await refresh();
-    notify(event.id ? 'Cambios publicados en la web.' : 'Evento publicado y disponible en el buscador. Puedes añadir su afiche en «Eventos por categoría».');
+    notify(record.id ? 'Cambios guardados.' : 'Publicado en ' + activeNav.label + '.');
   };
-  const confirmDelete = (title, text, run) => setConfirmation({ title, text, run, label: 'Eliminar' });
-  const deleteEvent = (id) => confirmDelete('¿Eliminar evento?', `«${events.find((event) => event.id === id)?.title}» se quitará del inicio, de todas las categorías y del carrusel.`, async () => { try { await apiRequest(`/api/events/${id}`, { method: 'DELETE' }); await refresh(); notify('Evento eliminado del sitio.'); } catch (error) { notify(error.message, 'error'); } });
-  const togglePlacement = async (event, field) => {
-    const path = field === 'isOnHome' ? 'home' : 'featured';
-    const change = { [field]: !event[field] };
+  const togglePlacement = async (item) => {
+    const { field, path } = activeNav;
+    const category = section === 'categories';
+    const football = item.type === 'football';
+    const route = category ? '/api/categories/' + item.id
+      : `/api/${football ? 'football' : 'events'}/${item.id}/${path}`;
+    const update = category ? setCategories : football ? setMatches : setEvents;
+    const change = { [field]: !item[field] };
     try {
-      await apiRequest(`/api/events/${event.id}/${path}`, { method: 'PATCH', body: JSON.stringify(change) });
-      setEvents((current) => current.map((item) => item.id === event.id ? { ...item, ...change } : item));
-    } catch (error) {
-      notify(error.message, 'error');
-    }
+      await apiRequest(route, { method: 'PATCH', body: JSON.stringify(change) });
+      update((current) => current.map((row) => row.id === item.id ? { ...row, ...change } : row));
+    } catch (error) { notify(error.message, 'error'); }
   };
-  const addCategory = async (name) => {
+  const saveCategory = async (name, category) => {
     try {
-      await apiRequest('/api/categories', { method: 'POST', body: JSON.stringify({ name }) });
+      await apiRequest(category ? '/api/categories/' + category.id : '/api/categories', {
+        method: category ? 'PATCH' : 'POST', body: JSON.stringify({ name }),
+      });
+      if (category) selectCategory(null);
       await refresh();
       notify('Categoría guardada.');
       return true;
@@ -287,33 +245,7 @@ function Dashboard({ user }) {
       return false;
     }
   };
-  const deleteCategory = (category) => confirmDelete('¿Eliminar categoría?', `Se eliminarán «${category.name}» y su portada. Los eventos se conservarán.`, async () => { try { await apiRequest(`/api/categories/${category.id}`, { method: 'DELETE' }); await refresh(); notify('Categoría eliminada.'); } catch (error) { notify(error.message, 'error'); } });
-  const saveContent = async (next) => { try { const result = await apiRequest('/api/settings', { method: 'PUT', body: JSON.stringify(next) }); setContent(result.content); notify('Se actualizaron la portada y el pie de página.'); } catch (error) { notify(error.message, 'error'); } };
-  const saveCategoryPage = async (categoryId, page) => { try { const result = await apiRequest(`/api/category-pages/${categoryId}`, { method: 'PUT', body: JSON.stringify(page) }); setCategoryPages((current) => current.map((item) => String(item.categoryId) === String(categoryId) ? { ...item, ...result.page } : item)); notify('La página de categoría quedó actualizada.'); } catch (error) { notify(error.message, 'error'); } };
-  const addMatch = async (match) => { try { await apiRequest('/api/football', { method: 'POST', body: JSON.stringify({ ...match, currency: 'PEN' }) }); await refresh(); notify('Partido guardado.'); return true; } catch (error) { notify(error.message, 'error'); return false; } };
-  const saveMatch = async (match) => { try { await apiRequest(`/api/football/${match.id}`, { method: 'PUT', body: JSON.stringify({ ...match, currency: 'PEN' }) }); await refresh(); notify('Partido actualizado.'); return true; } catch (error) { notify(error.message, 'error'); return false; } };
-  const deleteMatch = (id) => confirmDelete('¿Eliminar partido?', 'Dejará de aparecer en Fútbol y Deportes.', async () => { try { await apiRequest(`/api/football/${id}`, { method: 'DELETE' }); await refresh(); notify('Partido eliminado.'); } catch (error) { notify(error.message, 'error'); } });
-  const reviewSubmission = async (id, action) => { try { await apiRequest(`/api/event-submissions/${id}/review`, { method: 'POST', body: JSON.stringify({ action }) }); await refresh(); notify(action === 'publish' ? 'El evento quedó publicado.' : action === 'confirm-payment' ? 'Comisión marcada como verificada.' : 'Propuesta rechazada.'); } catch (error) { notify(error.message, 'error'); } };
-  const changeUserRole = async (userId, role) => { try { await apiRequest(`/api/users/${userId}/role`, { method: 'PATCH', body: JSON.stringify({ role }) }); notify('Perfil de usuario actualizado.'); return true; } catch (error) { notify(error.message, 'error'); return false; } };
-  const deleteImage = (image) => confirmDelete('¿Eliminar imagen?', `Se borrará «${image.originalName || image.name}». Si está en uso, dejará de verse en la web.`, async () => {
-    try {
-      await apiRequest('/api/images/' + image.id, { method: 'DELETE' });
-      setUploadedImages((current) => current.filter((item) => item.id !== image.id));
-      notify('Imagen eliminada.');
-    } catch (error) { notify(error.message, 'error'); }
-  });
   const uploadImage = async (file) => { const body = new FormData(); body.append('image', file); const image = await apiRequest('/api/images', { method: 'POST', body }); setUploadedImages((current) => [image, ...current]); return image; };
-  const saveCategoryLayout = async (slug, draft) => {
-    const { layout } = await apiRequest(`/api/category-pages/${encodeURIComponent(slug)}/layout`, {
-      method: 'PUT', body: JSON.stringify(draft),
-    });
-    setCategoryPages((current) => current.map((page) => page.slug === slug ? { ...page, layout } : page));
-  };
-  const saveBanner = async (placement, draft) => {
-    const { banner } = await apiRequest('/api/banners/' + placement, { method: 'PUT', body: JSON.stringify(draft) });
-    setBanners((current) => ({ ...current, [placement]: banner }));
-  };
-
   const signOut = () => {
     sessionStorage.removeItem('merz-panel-token');
     if (!localPanelAccess) {
@@ -324,13 +256,12 @@ function Dashboard({ user }) {
   };
   const refreshPanel = async () => {
     setRefreshing(true);
-    try { await refresh(); setRevision((v) => v + 1); } finally { setRefreshing(false); }
+    try { await refresh(); } finally { setRefreshing(false); }
   };
   const renderNavItem = ({ id, label, icon: Icon }) => (
     <button key={id} type="button" className={`admin-nav-item ${section === id ? 'is-active' : ''}`}
       aria-label={label} title={label} aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}>
       <Icon size={18} aria-hidden="true" /><span>{label}</span>
-      {id === 'events' && !loading && <small>{events.length}</small>}
     </button>
   );
 
@@ -341,10 +272,7 @@ function Dashboard({ user }) {
         <button className="admin-mobile-menu admin-icon" ref={closeRef} aria-label="Cerrar menú" onClick={() => { setSidebarOpen(false); menuRef.current?.focus(); }}><X size={20} /></button>
       </div>
       <nav aria-label="Secciones del panel" id="admin-navigation">
-        {renderNavItem(overviewNav)}
-        {navGroups.map(({ label, items }) => <div key={label} className="admin-nav-group" role="group" aria-label={label}>
-          <p>{label}</p>{items.map(renderNavItem)}
-        </div>)}
+        {navItems.map(renderNavItem)}
       </nav>
       <div className="admin-profile">
         <span className="admin-avatar">{user.name?.[0]?.toUpperCase() || 'A'}</span>
@@ -377,32 +305,21 @@ function Dashboard({ user }) {
           <span>No se pudieron actualizar: {loadWarnings.join(', ')}.</span>
           <button type="button" className="admin-secondary" onClick={refresh}>Reintentar</button>
         </div>}
-        {confirmation && !editor && <Confirmation action={confirmation} onClose={() => setConfirmation(null)} />}
         {loading ? <section className="admin-panel">Cargando el panel…</section> : editor ? (
-          form ? <EventEditor key={editor} initial={form} categories={categories} images={uploadedImages} onClose={() => setForm(null)} onSave={saveEvent} onUpload={uploadImage} />
-          : <div className="admin-panel"><Empty>Este evento no está disponible.</Empty><button className="admin-secondary" onClick={() => setForm(null)}>Volver</button></div>
+          !form ? <div className="admin-panel"><Empty>Este evento no está disponible.</Empty><button className="admin-secondary" onClick={() => setForm(null)}>Volver</button></div>
+            : editingMatch ? <MatchEditor key={editor} initial={form} onClose={() => setForm(null)} onSave={saveEvent} />
+            : <EventEditor key={editor} initial={form} categories={categories} images={uploadedImages} onClose={() => setForm(null)}
+                onSave={saveEvent} onUpload={uploadImage} sectionLabel={activeNav.label} />
         ) : <>
           {query.trim() && <SearchResults query={query.trim()} items={navItems} events={events} categories={categories}
             onNavigate={setSection} onEdit={setForm} onCategory={selectCategory} close={() => setQuery('')} />}
           <div className="admin-section" hidden={Boolean(query.trim())}>
-          {section === 'overview' && <DashboardOverview events={events} categories={categories} matches={matches} submissions={submissions} onEdit={setForm} onNavigate={setSection} onAdd={() => newEvent()} />}
-          {section === 'content' && <ContentPanel initial={content} onSave={saveContent} />}
-          {section === 'banners' && <BannersPanel banners={banners} images={uploadedImages} publicSiteUrl={publicSiteUrl}
-            onUpload={uploadImage} onSave={saveBanner} />}
-          {section === 'events' && <EventsPanel groups={groupedEvents} categories={categories} onAdd={newEvent} onEdit={setForm} onDelete={deleteEvent} onToggle={togglePlacement} />}
-          {section === 'categoryPages' && <CategoryPagesPanel categories={categories} pages={categoryPages} groups={groupedEvents}
-            drafts={categoryDrafts} setDrafts={setCategoryDrafts}
-            selected={selectedCategory} onSelect={selectCategory} matches={matches} images={uploadedImages}
-            onSavePage={saveCategoryPage} onSaveLayout={saveCategoryLayout} onAddEvent={newEvent} onEditEvent={setForm}
-            onUpload={uploadImage} onManageMatches={() => setSection('football')} />}
-          {section === 'submissions' && <SubmissionsPanel submissions={submissions} inquiries={inquiries} onReview={reviewSubmission} confirm={setConfirmation} />}
-          {section === 'football' && <FootballPanel matches={matches} onAdd={addMatch} onEdit={saveMatch} onDelete={deleteMatch} />}
-          {section === 'categories' && <CategoriesPanel items={categories} groups={groupedEvents} matchCount={matches.length} onSelect={selectCategory} onAdd={addCategory} onDelete={deleteCategory} />}
-          {['homeEvents', 'slider'].includes(section) && <PlacementPanel key={section} home={section === 'homeEvents'}
-            events={events} categories={categories} onToggle={togglePlacement} onEdit={setForm} onAdd={() => newEvent()} />}
-          {section === 'images' && <ImagesPanel images={uploadedImages} onUpload={uploadImage} onDelete={deleteImage} />}
-          {section === 'orders' && <OrdersPanel key={revision} />}
-          {section === 'users' && <UsersPanel key={revision} onRoleChange={changeUserRole} />}
+            {section === 'categories'
+              ? <CategoriesPanel key={params.get('categoria')} items={categories}
+                  selected={categories.find((item) => item.slug === params.get('categoria'))}
+                  onSelect={selectCategory} onSave={saveCategory} onToggle={togglePlacement} />
+              : <PlacementPanel key={section} section={activeNav} events={events} categories={categories}
+                  matches={matches} onToggle={togglePlacement} onEdit={setForm} />}
           </div>
         </>}
       </div>
@@ -410,116 +327,7 @@ function Dashboard({ user }) {
   </div>;
 }
 
-function EventsPanel({ groups, categories, onAdd, onEdit, onDelete, onToggle }) {
-  const [search, setSearch] = useState('');
-  const [slug, setSlug] = useState('todas');
-  const selected = categories.find((item) => item.slug === slug) || allCategories;
-  const term = clean(search);
-  const events = groups.get(selected.slug).filter((event) => matchesEvent(event, categories, term));
-  return <>
-    <div className="admin-page-title">
-      <div><h1>Eventos</h1>
-        <p>Gestiona las categorías y el carrusel. Selecciona las tarjetas de portada en «Eventos de inicio».</p>
-      </div>
-      <button className="admin-primary" onClick={() => onAdd(selected)}><Plus size={17} /> Nuevo evento</button>
-    </div>
-    <section className="admin-panel">
-      <div className="admin-table-tools admin-event-tools">
-        <SearchBox value={search} onChange={setSearch} placeholder="Buscar evento o lugar" />
-        <select aria-label="Filtrar eventos por categoría" value={selected.slug} onChange={(e) => setSlug(e.target.value)}>
-          {[allCategories, ...categories].map((item) => <option key={item.slug} value={item.slug}>{item.name}</option>)}
-        </select>
-        <span>{events.length} {events.length === 1 ? 'evento' : 'eventos'}</span>
-      </div>
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead><tr><th>EVENTO</th><th>CATEGORÍAS</th><th>FECHA</th><th>PRECIO</th><th>CARRUSEL</th><th>ACCIONES</th></tr></thead>
-          <tbody>{events.map((event) => <tr key={event.id}>
-            <td data-label="Evento"><button className="admin-event-cell" onClick={() => onEdit(event)}><Poster src={event.image} name={event.title} />
-              <span><b>{event.title}</b><small>{event.location}</small></span></button></td>
-            <td data-label="Categorías"><div className="admin-listings">
-              {categoryListings(event, categories).map((item) => <span key={item.id} className="admin-category-pill">{item.name}</span>)}
-            </div></td>
-            <td data-label="Fecha">{dateLabel(event.date)}<small>{event.time?.slice(0, 5)}</small></td><td data-label="Precio">{price(event.price, event.currency)}</td>
-            <td data-label="Carrusel"><PlacementToggle event={event} field="isFeatured" onToggle={onToggle} /></td>
-            <td data-label="Acciones"><div className="admin-row-actions">
-              <button onClick={() => onEdit(event)} title="Editar" aria-label={`Editar ${event.title}`}><Pencil size={16}/></button>
-              <button onClick={() => onDelete(event.id)} title="Eliminar" aria-label={`Eliminar ${event.title}`}><Trash2 size={16}/></button>
-            </div></td>
-          </tr>)}</tbody>
-        </table>
-        {!events.length && <div className="admin-empty">No hay eventos para mostrar.</div>}
-      </div>
-    </section>
-  </>;
-}
-
-function CategoryPagesPanel({ categories, pages, groups, selected, onSelect, matches, images, drafts, setDrafts,
-  onSavePage, onSaveLayout, onAddEvent, onEditEvent, onUpload, onManageMatches }) {
-  const page = pages.find((item) => item.slug === selected.slug);
-  const publicRoute = selected.slug === 'futbol' ? '/futbol' : `/categoria/${encodeURIComponent(selected.slug)}`;
-  const hasMatches = selected.slug === 'todas' || selected.slug === 'futbol';
-
-  return <>
-    <div className="admin-page-title">
-      <div><h1>Eventos por categoría</h1><p>Cada categoría tiene sus propios afiches, orden y diseño. Los cambios solo se publican en la pestaña elegida.</p></div>
-      <ViewSite href={publicSiteUrl + publicRoute}>Ver en la web</ViewSite>
-    </div>
-    <nav className="admin-category-tabs" aria-label="Categorías de eventos">
-      {[allCategories, ...categories].map((item) => {
-        const count = pages.find((entry) => entry.slug === item.slug)?.layout?.items.length ?? 0;
-        return <button key={item.slug} type="button" aria-pressed={selected.slug === item.slug} onClick={() => onSelect(item.slug)}>
-          {item.name} <span aria-label={`${count} publicados`}>{count}</span>
-          {drafts[item.id ?? 0] && <span>Sin guardar</span>}
-        </button>;
-      })}
-    </nav>
-    {selected.id && <CategoryCoverEditor key={selected.id} category={selected} page={page}
-      images={images} onSave={onSavePage} onUpload={onUpload} />}
-    <CategoryGridEditor key={selected.slug} category={selected} layout={page?.layout} events={groups.get(selected.slug)}
-      draft={drafts[selected.id ?? 0]} setDraft={(value) => setDrafts((current) => ({ ...current, [selected.id ?? 0]: value }))}
-      matches={hasMatches ? matches : null} images={images} onSave={onSaveLayout} onUpload={onUpload}
-      onAddEvent={onAddEvent} onEditEvent={onEditEvent} onManageMatches={onManageMatches} />
-  </>;
-}
-
-function CategoryCoverEditor({ category, page, images, onSave, onUpload }) {
-  const [draft, setDraft] = useState(() => ({ heroTitle: page?.heroTitle || '', heroDescription: page?.heroDescription || '', bannerImage: page?.bannerImage || '' }));
-  const [uploading, setUploading] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
-  const change = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
-  const uploadBanner = async (file) => {
-    if (!file) return;
-    setUploading(true); setError('');
-    try { const result = await onUpload(file); change('bannerImage', result.url); }
-    catch (failure) { setError(failure.message); }
-    finally { setUploading(false); }
-  };
-  const submit = async (event) => {
-    event.preventDefault();
-    if (saving || uploading) return;
-    setSaving(true);
-    try { await onSave(category.id, draft); }
-    finally { setSaving(false); }
-  };
-  return (
-    <details className="admin-category-cover">
-      <summary>Editar portada de {category.name}</summary>
-      <form className="admin-category-page-form" onSubmit={submit}>
-      <label>Nombre accesible de la página<input maxLength="180" value={draft.heroTitle} onChange={(e)=>change('heroTitle',e.target.value)} placeholder={category.name}/></label>
-      <label>Descripción<textarea rows="3" maxLength="500" value={draft.heroDescription} onChange={(e)=>change('heroDescription',e.target.value)} placeholder={`Encuentra los próximos eventos de ${category.name.toLocaleLowerCase('es')}.`}/></label>
-      <div className="admin-category-page-image-row"><label>Subir imagen horizontal<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={uploading} onChange={(e)=>uploadBanner(e.target.files?.[0])}/></label><label>Enlace del banner<input value={draft.bannerImage} onChange={(e)=>change('bannerImage',e.target.value)} placeholder="/uploads/imagen.jpg"/></label></div>
-      {uploading&&<small>Subiendo imagen…</small>}{error&&<p className="admin-login-error">{error}</p>}
-      <LocalUploadPicker images={images} selected={draft.bannerImage} onSelect={(url)=>change('bannerImage',url)} label="Elegir de la biblioteca"/>
-      {draft.bannerImage&&<img className="admin-category-page-preview" src={draft.bannerImage} alt={`Vista previa de portada de ${category.name}`}/>}
-      <button className="admin-primary" disabled={uploading || saving}><Check size={16}/> {saving ? 'Guardando…' : 'Guardar portada'}</button>
-      </form>
-    </details>
-  );
-}
-
-function EventEditor({ initial, categories, images, onClose, onSave, onUpload }) {
+function EventEditor({ initial, categories, images, onClose, onSave, onUpload, sectionLabel }) {
   const [event, setEvent] = useState(initial); const [uploading, setUploading] = useState(false); const [uploadError, setUploadError] = useState('');
   const [saving, setSaving] = useState(false);
   const change = (key, value) => setEvent((current) => ({ ...current, [key]: value }));
@@ -547,9 +355,8 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload })
   const upload = async (file, key = 'image') => { if (!file) return; setUploading(true); setUploadError(''); try { const result=await onUpload(file); change(key,result.url); } catch(error) { setUploadError(error.message); } finally { setUploading(false); } };
   const listings = categoryListings(event, categories);
   return <form className="admin-editor" onSubmit={submit}>
-    <Heading title={event.id ? 'Editar evento' : event.isOnHome ? 'Nuevo evento de inicio' : 'Nuevo evento'}
-      description={event.isOnHome ? 'Este evento se mostrará en inicio. Para añadir un afiche, abre «Eventos por categoría».'
-        : 'Para mostrar este evento en la portada, actívalo en «Eventos de inicio».'}>
+    <Heading title={event.id ? 'Editar evento' : 'Nuevo evento'}
+      description={event.id ? 'Los datos del evento se actualizan en todas las secciones donde aparece.' : 'Se publicará en ' + sectionLabel + '.'}>
       <button type="button" disabled={saving} className="admin-secondary" onClick={onClose}>Volver</button>
     </Heading>
     <div className="admin-editor-grid">
@@ -576,12 +383,11 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload })
           </label>;
         })}
       </div>
-      <p aria-live="polite">Podrás vincular un afiche a este evento en <strong>{listings.map((item) => item.name).join(', ')}</strong> y en Todas las categorías.</p>
+      <p aria-live="polite">Categorías seleccionadas <strong>{listings.map((item) => item.name).join(', ')}</strong>.</p>
     </fieldset>}
     <div className="admin-form-row"><label>Hora<input type="time" value={event.time || ''} onChange={(e)=>change('time',e.target.value)}/></label>
     <label>Precio desde<input type="number" min="0" step="0.01" value={event.price} onChange={(e)=>change('price',e.target.value)}/></label></div>
     <label>Lugar y ciudad<input required placeholder="Ej. Arena Perú, Lima" value={event.location} onChange={(e)=>change('location',e.target.value)}/></label>
-    <label className="admin-checkbox"><input type="checkbox" checked={Boolean(event.isFeatured)} onChange={(e)=>change('isFeatured',e.target.checked)}/> Incluir en el carrusel</label>
       </section>
       <section className="admin-panel admin-fields">
         <h2>Imágenes</h2>
@@ -612,227 +418,127 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload })
   </form>;
 }
 
-function CategoriesPanel({ items, groups, matchCount, onSelect, onAdd, onDelete }) {
-  const [name, setName] = useState('');
+function VisibilityToggle({ item, active, label, onToggle }) {
+  const [pending, setPending] = useState(false);
+  const toggle = async () => {
+    setPending(true);
+    try { await onToggle(item); } finally { setPending(false); }
+  };
+  return <div className="admin-placement-status">
+    <small aria-live="polite">{pending ? 'Guardando…' : active ? 'Visible' : 'Oculto'}</small>
+    <button type="button" className={`admin-toggle ${active ? 'is-on' : ''}`} onClick={toggle} disabled={pending}
+      aria-pressed={active} aria-label={label}><i /></button>
+  </div>;
+}
+
+function CategoriesPanel({ items, selected, onSelect, onSave, onToggle }) {
+  const [name, setName] = useState(selected?.name || '');
   const [busy, setBusy] = useState(false);
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);
-    try { if (await onAdd(name.trim())) setName(''); } finally { setBusy(false); }
+    try { if (await onSave(name.trim(), selected)) setName(''); } finally { setBusy(false); }
   };
   return <>
-    <Heading title="Categorías" description="Organiza el menú de la web y publica en cada categoría." />
+    <Heading title="Categorías" description="Edita los nombres y elige los botones de la barra de categorías. «Todas las categorías» siempre aparece primero." />
     <form className="admin-panel admin-add-category" onSubmit={submit}>
       <input aria-label="Nombre de la categoría" value={name} onChange={(e) => setName(e.target.value)}
         placeholder="Nombre de la nueva categoría" required minLength={2} maxLength={120} />
-      <button className="admin-primary" disabled={busy}><Plus size={16} /> Añadir categoría</button>
+      {selected && <button type="button" className="admin-secondary" disabled={busy} onClick={() => onSelect(null)}>Cancelar</button>}
+      <button className="admin-primary" disabled={busy}>{selected ? <><Check size={16} /> Guardar nombre</> : <><Plus size={16} /> Añadir categoría</>}</button>
     </form>
     <div className="admin-category-list">
-      {items.map((item) => {
-        const count = groups.get(item.slug).length + (item.slug === 'futbol' ? matchCount : 0);
-        return <article key={item.id} className="admin-panel">
-          <Tags size={19} /><div><h3>{item.name}</h3><small>{count} {count === 1 ? 'evento disponible' : 'eventos disponibles'}</small></div>
-          <button className="admin-icon admin-danger" onClick={() => onDelete(item)} aria-label={'Eliminar ' + item.name}><Trash2 size={16} /></button>
-          <button className="admin-text-button" onClick={() => onSelect(item.slug)}>Ver y publicar <ArrowRight size={15} /></button>
-        </article>;
-      })}
+      {items.map((item) => <article key={item.id} className="admin-panel">
+        <Tags size={19} /><h3>{item.name}</h3>
+        <VisibilityToggle item={item} active={item.isInNav} label={`Mostrar ${item.name} en la barra de categorías`} onToggle={onToggle} />
+        <button className="admin-text-button" aria-label={`Editar ${item.name}`} onClick={() => onSelect(item.slug)}>Editar nombre <Pencil size={15} /></button>
+      </article>)}
     </div>
   </>;
 }
 
-function PlacementToggle({ event, field, onToggle, showStatus = false }) {
-  const [pending, setPending] = useState(false);
-  const home = field === 'isOnHome';
-  const active = event[field];
-  const status = home ? (active ? 'En inicio' : 'Fuera de inicio') : (active ? 'Visible' : 'Oculto');
-  const toggle = async () => {
-    setPending(true);
-    try { await onToggle(event, field); } finally { setPending(false); }
-  };
-  return <div className="admin-placement-status">
-    {showStatus && <small aria-live="polite">{pending ? 'Guardando…' : status}</small>}
-    <button type="button" className={`admin-toggle ${active ? 'is-on' : ''}`} onClick={toggle} disabled={pending}
-      aria-pressed={active} aria-label={`Mostrar ${event.title} en ${home ? 'inicio' : 'el carrusel'}`}><i /></button>
-  </div>;
-}
-
-function PlacementPanel({ home, events, categories, onToggle, onEdit, onAdd }) {
+function PlacementPanel({ section, events, matches, categories, onToggle, onEdit }) {
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
-  const field = home ? 'isOnHome' : 'isFeatured';
+  const { field, label, description } = section;
+  const collections = section.id === 'collections';
+  const slider = section.id === 'slider';
+  const groups = collections ? groupHomeCollections(events, matches) : [{ title: '', items: events }];
+  const items = groups.flatMap((group) => group.items);
+  const total = items.filter((item) => item[field]).length;
   const term = clean(search);
-  const total = events.filter((event) => event[field]).length;
-  const visible = events.filter((event) =>
-    (filter === 'all' || event[field] === (filter === 'active')) &&
-    matchesEvent(event, categories, term));
+  const visible = groups.map((group) => ({
+    ...group,
+    items: group.items.filter((item) => (filter === 'all' || item[field] === (filter === 'active'))
+      && matchesEvent(item, categories, term)),
+  })).filter((group) => group.items.length);
   return <>
-    <Heading title={home ? 'Eventos de inicio' : 'Carrusel'}
-      description={home ? 'Elige las tarjetas de la sección «Eventos» de inicio. Ocultarlas aquí conserva sus categorías y su lugar en el carrusel.'
-        : 'Elige qué eventos aparecen en el carrusel. Si falta el afiche, se mostrarán el nombre, la fecha y el lugar.'}>
-      <button className="admin-primary" onClick={onAdd}><Plus size={16} /> {home ? 'Nuevo evento de inicio' : 'Nuevo afiche'}</button>
+    <Heading title={label} description={description}>
+      <div className="admin-placement-actions">
+        {collections && <button className="admin-secondary" onClick={() => onEdit({ type: 'football' })}><Trophy size={16} /> Nuevo partido</button>}
+        <button className="admin-primary" onClick={() => onEdit({})}><Plus size={16} /> {slider ? 'Nuevo afiche' : 'Nuevo evento'}</button>
+      </div>
     </Heading>
     <div className="admin-placement-tools">
       <div className="admin-category-tabs">
-        {[['all', 'Todos', events.length], ['active', home ? 'En inicio' : 'Visibles', total], ['hidden', home ? 'Fuera de inicio' : 'Ocultos', events.length - total]].map(([id,label,count]) =>
-          <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}<span>{count}</span></button>)}
+        {[['all', 'Todos', items.length], ['active', 'Visibles', total], ['hidden', 'Ocultos', items.length - total]].map(([id, name, count]) =>
+          <button key={id} aria-pressed={filter === id} onClick={() => setFilter(id)}>{name}<span>{count}</span></button>)}
       </div>
       <SearchBox value={search} onChange={setSearch} placeholder="Buscar evento o categoría" />
     </div>
-    <div className="admin-slider-grid">
-      {visible.map((event) => <article key={event.id} className="admin-slider-card">
-        <Poster src={event.image} name={event.title} />
-        <div><small>{event.category} · {dateLabel(event.date)}</small><h3>{event.title}</h3>
-          <footer>
-            <button className="admin-text-button" onClick={() => onEdit(event)}><Pencil size={15} /> {home ? 'Editar' : 'Editar afiche'}</button>
-            <PlacementToggle event={event} field={field} onToggle={onToggle} showStatus />
-          </footer>
-        </div>
-      </article>)}
-    </div>
-    {!visible.length && <Empty icon={Images}>{home ? 'No hay eventos en esta vista.' : 'No hay afiches en esta vista.'}</Empty>}
+    {visible.map(({ title, items }) => <section key={title} className="admin-placement-group" aria-label={title || label}>
+      {title && <h2>{title}</h2>}
+      <div className="admin-slider-grid">
+        {items.map((item) => <article key={cardKey(item)} className="admin-slider-card">
+          {item.type === 'football'
+            ? <div className="admin-match-poster"><Trophy size={24} /><strong>{item.homeTeam} vs {item.awayTeam}</strong></div>
+            : <Poster src={item.image} name={item.title} />}
+          <div>
+            <small>{item.category} · {dateLabel(item.date)}</small>
+            <h3>{item.title}</h3>
+            <small>{item.location} · {price(item.price, item.currency)}</small>
+            <footer>
+              <button className="admin-text-button" aria-label={`Editar ${item.title}`} onClick={() => onEdit(item)}>
+                <Pencil size={15} /> {slider ? 'Editar afiche' : 'Editar'}
+              </button>
+              <VisibilityToggle item={item} active={item[field]} label={`Mostrar ${item.title} en ${label}`} onToggle={onToggle} />
+            </footer>
+          </div>
+        </article>)}
+      </div>
+    </section>)}
+    {!visible.length && <Empty icon={Images}>No hay resultados en esta vista.</Empty>}
   </>;
 }
 
-function FootballPanel({ matches, onAdd, onEdit, onDelete }) {
-  const blank = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '' };
-  const [draft, setDraft] = useState(blank);
-  const [editingId, setEditingId] = useState(null);
-  const change = (key, value) => setDraft((current) => ({ ...current, [key]: value }));
-  const startEdit = (match) => { setEditingId(match.id); setDraft({ ...match, price: String(match.price) }); window.scrollTo({ top: 0, behavior: 'instant' }); };
-  const cancelEdit = () => { setEditingId(null); setDraft(blank); };
+function MatchEditor({ initial, onSave, onClose }) {
+  const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
   const submit = async (event) => {
     event.preventDefault();
     if (saving) return;
     setSaving(true);
-    try {
-      const saved = editingId ? await onEdit({ ...draft, id: editingId }) : await onAdd(draft);
-      if (saved) cancelEdit();
-    } finally { setSaving(false); }
+    try { await onSave(draft); }
+    catch (failure) { setError(failure.message); }
+    finally { setSaving(false); }
   };
-  return <>
-    <Heading title="Fútbol" description="Puedes vincular afiches a estos partidos desde «Eventos por categoría»." />
-    <form className="admin-panel admin-fields" onSubmit={submit}>
-      <h2>{editingId ? 'Editar partido' : 'Nuevo partido'}</h2>
+  return <form onSubmit={submit}>
+    <Heading title={initial.id ? 'Editar partido' : 'Nuevo partido'} description="Colecciones · Fútbol y deportes">
+      <button type="button" className="admin-secondary" onClick={onClose} disabled={saving}>Volver</button>
+    </Heading>
+    <div className="admin-panel admin-fields">
       <div className="admin-match-form">
         {[
           ['homeTeam', 'Equipo local'], ['awayTeam', 'Equipo visitante'], ['stadium', 'Estadio'], ['city', 'Ciudad'],
           ['date', 'Fecha', 'date'], ['time', 'Hora', 'time'], ['price', 'Precio desde (S/)', 'number'],
         ].map(([key, label, type = 'text']) => <label key={key}>{label}
           <input required={key !== 'time'} type={type} min={type === 'number' ? 0 : undefined} step={type === 'number' ? 0.01 : undefined}
-            value={draft[key] || ''} onChange={(e) => change(key, e.target.value)} />
+            value={draft[key] ?? ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
         </label>)}
-        <button className="admin-primary" disabled={saving}>{editingId ? <Check size={16}/> : <Plus size={16}/>}
-          {editingId ? 'Guardar cambios' : 'Agregar partido'}</button>
+        <button className="admin-primary" disabled={saving}><Check size={16}/> {initial.id ? 'Guardar cambios' : 'Publicar partido'}</button>
       </div>
-      {editingId && <button type="button" className="admin-text-button" onClick={cancelEdit}>Cancelar edición</button>}
-    </form>
-    <section className="admin-panel">
-      <div className="admin-panel__head"><h2>Partidos publicados</h2><span className="admin-readonly-tag">{matches.length}</span></div>
-      <div className="admin-table-wrap">
-        <table className="admin-table">
-          <thead><tr><th>Partido</th><th>Fecha</th><th>Estadio</th><th>Precio</th><th>Acciones</th></tr></thead>
-          <tbody>{matches.map((match) => <tr key={match.id}>
-            <td data-label="Partido"><b>{match.homeTeam} vs {match.awayTeam}</b></td>
-            <td data-label="Fecha">{dateLabel(match.date)}<small>{match.time}</small></td>
-            <td data-label="Estadio">{match.stadium}<small>{match.city}</small></td><td data-label="Precio">{price(match.price)}</td>
-            <td data-label="Acciones"><div className="admin-row-actions">
-              <button onClick={() => startEdit(match)} aria-label="Editar partido"><Pencil size={16}/></button>
-              <button onClick={() => onDelete(match.id)} aria-label="Eliminar partido"><Trash2 size={16}/></button>
-            </div></td>
-          </tr>)}</tbody>
-        </table>
-        {!matches.length && <Empty icon={Trophy}>Aquí aparecerán los partidos que publiques.</Empty>}
-      </div>
-    </section>
-  </>;
-}
-
-const footerLinks = [
-  ['instagramUrl', 'Instagram'],
-  ['youtubeUrl', 'YouTube'],
-  ['facebookUrl', 'Facebook'],
-  ['tiktokUrl', 'TikTok'],
-  ['complaintsUrl', 'Libro de Reclamaciones'],
-];
-
-function ContentPanel({ initial, onSave }) {
-  const [content,setContent]=useState(initial);
-  const change=(key,value)=>setContent((current)=>({...current,[key]:value}));
-  const [busy, setBusy] = useState(false);
-  const save = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try { await onSave(content); } finally { setBusy(false); }
-  };
-  return <form onSubmit={save}>
-    <Heading title="Portada y pie de página" description="Actualiza los textos y los enlaces de tu sitio.">
-      <button className="admin-primary" disabled={busy}><Check size={16} /> {busy ? 'Guardando…' : 'Guardar cambios'}</button>
-    </Heading>
-    <div className="admin-editor-grid">
-      <div className="admin-content-fields">
-        <section className="admin-panel admin-fields">
-          <h2>Portada</h2>
-          <label>Título principal<input value={content.heroTitle || ''} onChange={(e) => change('heroTitle', e.target.value)} /></label>
-          <label>Descripción<textarea rows="3" value={content.heroSubtitle || ''} onChange={(e) => change('heroSubtitle', e.target.value)} /></label>
-        </section>
-        <section className="admin-panel admin-fields">
-          <h2>Pie de página</h2>
-          <label>Saludo<input value={content.footerDescription || ''} onChange={(e) => change('footerDescription', e.target.value)} /></label>
-          <label>Derechos de autor<textarea rows="2" value={content.footerCopyright || ''} onChange={(e) => change('footerCopyright', e.target.value)} /></label>
-        </section>
-      </div>
-      <section className="admin-panel admin-fields">
-        <h2>Enlaces</h2>
-        {footerLinks.map(([key, label]) => (
-          <label key={key}>{label}
-            <span className="admin-search"><Link2 size={16} /><input type="url" placeholder="https://" pattern="https://.+" maxLength={2048}
-              value={content[key] || ''} onChange={(e) => change(key, e.target.value)} /></span>
-          </label>
-        ))}
-        <p>Los campos vacíos usan los enlaces predeterminados del sitio.</p>
-      </section>
+      {error && <p role="alert" className="admin-login-error">{error}</p>}
     </div>
   </form>;
-}
-
-function ImagesPanel({ images, onUpload, onDelete }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
-  const upload = async (event) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    event.target.value = '';
-    setBusy(true);
-    setError('');
-    try { await onUpload(file); setSearch(''); }
-    catch (failure) { setError(failure.message); } finally { setBusy(false); }
-  };
-  const results = images.filter((image) => clean(image.originalName || image.name).includes(clean(search)));
-  return <>
-    <Heading title="Imágenes" description="Organiza los afiches, mapas y portadas de tus eventos.">
-      <label className="admin-primary admin-upload">
-        <Upload size={17} />{busy ? 'Subiendo…' : 'Subir imagen'}
-        <input type="file" disabled={busy} accept="image/jpeg,image/png,image/webp,image/gif" onChange={upload} />
-      </label>
-    </Heading>
-    <div className="admin-table-tools">
-      <SearchBox value={search} onChange={setSearch} placeholder="Buscar imagen" />
-      <small>{results.length} {results.length === 1 ? 'imagen' : 'imágenes'}</small>
-    </div>
-    {error && <p role="alert" className="admin-login-error">{error}</p>}
-    <div className="admin-image-library">
-      {results.map((image) => {
-        const name = image.originalName || image.name;
-        return <article key={image.id}>
-          <a href={image.url} target="_blank" rel="noreferrer" aria-label={'Ver ' + name}><Poster src={image.url} alt={name} /></a>
-          <div><span><b title={name}>{name}</b><small>{Math.ceil(image.size / 1024)} KB</small></span>
-            <button className="admin-icon admin-danger" aria-label={'Eliminar ' + name} onClick={() => onDelete(image)}><Trash2 size={16} /></button>
-          </div>
-        </article>;
-      })}
-    </div>
-    {!results.length && <Empty icon={FolderOpen}>{search ? 'No se encontraron imágenes.' : 'Tu biblioteca está vacía.'}</Empty>}
-  </>;
 }

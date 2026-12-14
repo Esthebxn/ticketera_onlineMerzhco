@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import HeroSection from '../components/HeroSection';
 import CategoryNav from '../components/CategoryNav';
@@ -7,6 +7,8 @@ import FeaturedEvents from '../components/FeaturedEvents';
 import EventCard from '../components/EventCard';
 import CategoryArtwork from '../../shared/CategoryArtwork';
 import { matchingItems, searchItems } from '../services/eventSearch';
+import { changeHomeSearch, dateFilters, readHomeSearch } from '../services/homeSearch';
+import EventLink from '../components/EventLink';
 import EventSlider from '../components/EventSlider';
 import FootballEvents from '../components/FootballEvents';
 import HomeCollections, { HomeCollection } from '../components/HomeCollections';
@@ -15,13 +17,6 @@ import { bannerDefaults } from '../../shared/bannerDefaults';
 import { eventCity, normalizeSearch } from '../services/eventService';
 import './Home.css';
 import { apiRequest } from '../services/api';
-
-const dateFilters = [
-  ['all', 'Todas las fechas'],
-  ['today', 'Hoy'],
-  ['tomorrow', 'Mañana'],
-  ['weekend', 'Este fin de semana'],
-];
 
 function dateRange(filter) {
   const localDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' }).format(new Date());
@@ -36,19 +31,31 @@ function dateRange(filter) {
 function SearchResultCard({ event }) {
   if (event.type !== 'poster') return <EventCard event={event} linkToTickets />;
   return (
-    <Link className="home__poster-result" to={event.href}>
+    <EventLink className="home__poster-result" to={event.href}>
       <CategoryArtwork poster={event.poster} />
       <strong>{event.title}</strong>
       <span>Ver en {event.category} <ArrowRight size={14} aria-hidden="true" /></span>
-    </Link>
+    </EventLink>
   );
 }
 
 export default function Home() {
-  const [query, setQuery] = useState('');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [city, setCity] = useState('');
-  const [dateFilter, setDateFilter] = useState('all');
+  const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
+  const { query, city, dateFilter, page } = readHomeSearch(params);
+  const [draft, setDraft] = useState(null);
+  const searchTerm = draft?.query === query ? draft.value : query;
+  const changeFilters = (changes) => {
+    const next = changeHomeSearch(params, changes);
+    if (next.toString() !== params.toString()) setParams(next);
+    return next;
+  };
+  const search = (value, suggestion) => {
+    setDraft(null);
+    // Keep the results in history even when a suggestion opens its detail page directly.
+    const next = changeFilters({ query: value });
+    if (suggestion) navigate(suggestion.href, { state: { homeSearch: next.toString() } });
+  };
   const [allEvents, setAllEvents] = useState([]);
   const [eventsStatus, setEventsStatus] = useState('loading');
   const [matches, setMatches] = useState([]);
@@ -146,14 +153,16 @@ export default function Home() {
   const items = searchTerm || term ? searchItems(datedEvents, datedMatches, metadata, !selectedCity && dateFilter === 'all') : [];
   const results = matchingItems(items, term);
   const events = term ? results.filter((item) => item.type !== 'football') : datedEvents.filter((event) => event.isOnHome === true);
-  const visibleMatches = term ? results.filter((item) => item.type === 'football') : datedMatches;
+  const collectionEvents = datedEvents.filter((event) => event.isInCollections ?? event.isOnHome);
+  const visibleMatches = term ? results.filter((item) => item.type === 'football') : datedMatches.filter((match) => match.isInCollections !== false);
   const emptyMessage = eventsStatus === 'loading' ? 'Cargando eventos…'
     : eventsStatus === 'error' ? 'No se pudieron cargar los eventos. Volveremos a intentarlo en unos segundos.'
     : term || selectedCity || dateFilter !== 'all' ? 'No encontramos eventos con estos filtros.'
     : 'Por ahora no hay eventos en inicio.';
 
   return <div className="home">
-    <HeroSection search={{ onSearch: setQuery, searchTerm, setSearchTerm, cities, city: selectedCity, onCityChange: setCity,
+    <HeroSection search={{ onSearch: search, searchTerm, setSearchTerm: (value) => setDraft({ query, value }),
+      cities, city: selectedCity, onCityChange: (city) => changeFilters({ city }),
       items, status: eventsStatus, onRefresh: () => refreshSearch.current?.() }} />
     <CategoryNav />
     {!term && <>
@@ -162,22 +171,23 @@ export default function Home() {
     </>}
     <div className="home__date-filters" role="group" aria-label="Filtrar por fecha">
       {dateFilters.map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={dateFilter === value} onClick={() => setDateFilter(value)}>{label}</button>
+        <button key={value} type="button" aria-pressed={dateFilter === value} onClick={() => changeFilters({ dateFilter: value })}>{label}</button>
       ))}
     </div>
     {term ? (
       <>
-        {events.length > 0 && <FeaturedEvents key={`${term}:${selectedCity}:${dateFilter}`} events={events} title="Resultados de búsqueda" subtitle="" pageSize={8} cardComponent={SearchResultCard} gallery />}
+        {events.length > 0 && <FeaturedEvents events={events} title="Resultados de búsqueda" subtitle="" pageSize={8}
+          page={page} onPageChange={(page) => changeFilters({ page })} cardComponent={SearchResultCard} gallery />}
         {visibleMatches.length > 0 && <FootballEvents events={visibleMatches} />}
         {!events.length && !visibleMatches.length && <p className="home__empty" role="status">{emptyMessage}</p>}
       </>
     ) : (
       <div className="home__events">
-        <HomeCollection key={`${selectedCity}:${dateFilter}`} items={events} title="Eventos" pageSize={20} showPagination />
-        {events.length > 0 || visibleMatches.length > 0 ? (
+        <HomeCollection key={`${selectedCity}:${dateFilter}`} items={events} title="Eventos" pageSize={events.length} />
+        {events.length > 0 || collectionEvents.length > 0 || visibleMatches.length > 0 ? (
           <>
             <PromoBanner placement="middle" config={banners?.middle} />
-            <HomeCollections events={events} matches={visibleMatches} />
+            <HomeCollections events={collectionEvents} matches={visibleMatches} />
           </>
         ) : <p className="home__empty" role="status">{emptyMessage}</p>}
         <Link className="home__more-events" to="/eventos">VER MÁS <ArrowRight size={18} aria-hidden="true" /></Link>

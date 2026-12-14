@@ -37,6 +37,7 @@ test('Publicación de eventos en MariaDB', async (t) => {
   await t.test('los interruptores solo cambian la ubicación elegida', async () => {
     const original = await byId();
     assert.equal(original.isOnHome, false);
+    assert.equal(original.isInCollections, false);
     assert.equal(Boolean(original.isFeatured), false);
     await updatePlacement(db, id, 'isOnHome', true);
     await updatePlacement(db, id, 'isFeatured', true);
@@ -45,12 +46,15 @@ test('Publicación de eventos en MariaDB', async (t) => {
     assert.deepEqual(await byId(), { ...original, isFeatured: 1 });
     await updatePlacement(db, id, 'isFeatured', false);
     assert.deepEqual(await byId(), original);
+    await updatePlacement(db, id, 'isInCollections', true);
+    assert.deepEqual(await byId(), { ...original, isInCollections: true });
   });
 
   await t.test('un cambio de categorías conserva la selección de inicio', async () => {
     await updatePlacement(db, id, 'isOnHome', true);
     await writeEvent(db, { ...draft, categoryId: 2, extraCategoryIds: [] }, null, id);
     assert.equal((await byId()).isOnHome, true);
+    assert.equal((await byId()).isInCollections, true);
     assert.deepEqual(await publishedEvents({ slug: 'deportes' }, db), []);
     assert.deepEqual(await publishedEvents({ slug: 'conciertos' }, db), []);
     assert.equal((await publishedEvents({ slug: 'rock' }, db)).length, 1);

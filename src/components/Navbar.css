@@ -17,7 +17,6 @@
 }
 
 .navbar__container {
-  margin-inline-end: max(0px, (100% - var(--container-max)) / 2);
   height: 100%;
   display: flex;
   align-items: center;

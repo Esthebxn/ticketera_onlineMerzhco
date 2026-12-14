@@ -1,5 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import EventLink from './EventLink';
 import { Calendar, Clock, MapPin, Ticket } from 'lucide-react';
 import './EventCard.css';
 import { eventDetailsPath, formatDate, formatPrice } from '../services/eventService';
@@ -14,13 +14,13 @@ const EventCard = ({ event, linkToTickets = false }) => {
   return (
     <article className="event-card">
       <div className="event-card-image-wrapper">
-        <Link to={details} aria-label={`Ver ${title}`}>
+        <EventLink to={details} aria-label={`Ver ${title}`}>
           {image ? <img src={image} alt="" className="event-card-image" loading="lazy" /> : <span className="event-card-placeholder"><Ticket size={38} /></span>}
-        </Link>
+        </EventLink>
         {category && <span className="event-card-category-badge">{category}</span>}
       </div>
       <div className="event-card-content">
-        <Link to={details} className="event-card-link">
+        <EventLink to={details} className="event-card-link">
           <div className="event-card-datetime">
             <span className="event-card-date">
               <Calendar size={14} />
@@ -42,11 +42,11 @@ const EventCard = ({ event, linkToTickets = false }) => {
               {location}
             </div>
           )}
-        </Link>
+        </EventLink>
         <div className="event-card-footer">
           <span className="event-card-price">Desde {formattedPrice}</span>
           {linkToTickets
-            ? <Link className="event-card-buy-button" to={details} aria-label={`Ver entradas de ${title}`}>Ver entradas</Link>
+            ? <EventLink className="event-card-buy-button" to={details} aria-label={`Ver entradas de ${title}`}>Ver entradas</EventLink>
             : <AddToCartButton event={event} className="event-card-buy-button" label="Añadir" />}
         </div>
       </div>

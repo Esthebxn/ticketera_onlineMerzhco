@@ -1,6 +1,6 @@
-# Panel Administrativo de Anuncios
+ï»¿# Panel Administrativo de Anuncios
 
-Proyecto Vite independiente ubicado en `dashboard/`, al nivel raíz de `MerzPublicidad`.
+Proyecto Vite independiente ubicado en `dashboard/`, al nivel raÃ­z de `MerzPublicidad`.
 
 ## Desarrollo local
 
@@ -12,6 +12,6 @@ npm.cmd run dev --prefix dashboard
 npm.cmd run dev --prefix backend
 ```
 
-Abre el sitio público y agrega `/panel-anuncios/` a su dirección. Con los puertos predeterminados será `http://localhost:5173/panel-anuncios/`. La configuración de Vite envía `/panel-anuncios`, `/api` y `/uploads` a sus servicios correspondientes.
+Abre el sitio pÃºblico y agrega `/panel-anuncios/` a su direcciÃ³n. Con los puertos predeterminados serÃ¡ `http://localhost:5173/panel-anuncios/`. La configuraciÃ³n de Vite envÃ­a `/panel-anuncios`, `/api` y `/uploads` a sus servicios correspondientes.
 
-Inicia sesión con el correo y la contraseña definidos en `backend/.env`. El panel lee y escribe eventos, partidos, categorías, afiches, pedidos, usuarios y textos del sitio en la base `Merz_anuncios`.
+El panel permite actualizar Ãºnicamente **Colecciones**, **CategorÃ­as**, **CatÃ¡logo de eventos** y **Slider**. Los partidos se editan en Colecciones. Los interruptores controlan cada ubicaciÃ³n por separado.

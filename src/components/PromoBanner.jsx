@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+// Only the supplied giveaway posters have known gaps between the title, prize and price.
+const giveawayDesigns = new Map([
+  ['/banners/sorteo-iphone.jpg', 'silver'],
+  ['/banners/sorteo-iphone-dorado.jpg', 'gold'],
+]);
+
 export default function PromoBanner({ config, placement }) {
   if (!config?.enabled || !config.slides.length) return null;
   // Only restart a rotation when its own saved content changes.
@@ -31,8 +37,10 @@ function Rotation({ config, giveaway }) {
   const slide = config.slides[current];
   const artwork = available.map((index) => {
     const { desktop, mobile } = config.slides[index];
+    const design = giveaway && loaded.includes(index) ? giveawayDesigns.get(desktop) : undefined;
     return (
       <picture key={index} className={index === current ? 'is-current' : undefined}
+        data-giveaway={design} style={design ? { '--artwork': `url("${desktop}")` } : undefined}
         aria-hidden={Boolean(slide.href) || index !== current} data-desktop-only={!mobile || undefined}>
         {mobile && <source media="(max-width: 767px)" srcSet={mobile} />}
         <img src={desktop} alt={index === current ? slide.label : ''} decoding="async" loading={giveaway ? 'lazy' : 'eager'}

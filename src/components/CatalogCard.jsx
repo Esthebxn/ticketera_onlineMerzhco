@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { useLocation } from 'react-router-dom';
+import EventLink from './EventLink';
 import { CalendarDays, Ticket } from 'lucide-react';
 import { formatPrice, formatEventSchedule, eventDetailsPath } from '../services/eventService';
 import EventSlotArtwork from './EventSlotArtwork';
@@ -21,7 +22,7 @@ const categoryArtwork = {
 };
 const homeArtwork = { ...categoryArtwork, deportes: 3, entretenimiento: 7 };
 
-function EventArtwork({ event, fromCategory }) {
+export function EventArtwork({ event, fromCategory }) {
   const [failedImage, setFailedImage] = useState(null);
   if (event.image && failedImage !== event.image) {
     return <img src={event.image} alt="" loading="lazy" onError={() => setFailedImage(event.image)} />;
@@ -43,7 +44,7 @@ export default function CatalogCard({ event, linkToTickets, framed = false, chil
   const fromCategory = pathname.startsWith('/categoria/') || pathname === '/futbol';
   const Title = framed ? 'h3' : 'h2';
   const link = (
-    <Link to={eventDetailsPath(event, linkToTickets)} className="catalog-card__link"
+    <EventLink to={eventDetailsPath(event, linkToTickets)} className="catalog-card__link"
       state={fromCategory ? { categoryBack: pathname + search } : undefined}>
       <CatalogPoster>
         {children ?? <EventArtwork event={event} fromCategory={fromCategory} />}
@@ -57,7 +58,7 @@ export default function CatalogCard({ event, linkToTickets, framed = false, chil
       <Title className="catalog-card__title" title={title}>{title}</Title>
       {location && <p className="catalog-card__location" title={location}>{location}</p>}
       <p className="catalog-card__price">Desde {formatPrice(price, currency)}</p>
-    </Link>
+    </EventLink>
   );
   return fromCategory || framed ? <article className="catalog-card">{link}</article> : link;
 }

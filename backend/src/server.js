@@ -95,8 +95,8 @@ app.patch('/api/users/:id/role', requireAuth, requireAdmin, async (req, res) => 
 const validCategorySlug = (slug) => slug && slug.length <= 100 && !['todas', 'todos', 'todas-las-categorias'].includes(slug);
 
 app.get('/api/categories', async (_req, res) => {
-  const [rows] = await pool.execute('SELECT id,slug,name FROM categories ORDER BY name');
-  res.json({ categories: rows });
+  const [rows] = await pool.execute('SELECT id,slug,name,is_in_nav AS isInNav FROM categories ORDER BY name');
+  res.json({ categories: rows.map((item) => ({ ...item, isInNav: Boolean(item.isInNav) })) });
 });
 app.post('/api/categories', requireAuth, requireAdmin, async (req, res) => {
   const name = String(req.body.name || '').trim();
@@ -108,6 +108,27 @@ app.post('/api/categories', requireAuth, requireAdmin, async (req, res) => {
   try {
     const [result] = await pool.execute('INSERT INTO categories (slug,name) VALUES (?,?)', [slug, name]);
     res.status(201).json({ id: result.insertId, slug, name });
+  } catch (error) {
+    if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'La categoría ya existe.' });
+    throw error;
+  }
+});
+app.patch('/api/categories/:id', requireAuth, requireAdmin, async (req, res) => {
+  const { name, isInNav } = req.body ?? {};
+  const rename = typeof name === 'string' && isInNav === undefined;
+  if (rename && (name.trim().length < 2 || name.trim().length > 120)) {
+    return res.status(400).json({ error: 'El nombre de categoría debe tener entre 2 y 120 caracteres.' });
+  }
+  if (!rename && (name !== undefined || typeof isInNav !== 'boolean')) {
+    return res.status(400).json({ error: 'Indica el nombre o la visibilidad de la categoría.' });
+  }
+  try {
+    // Keep existing links and category artwork when changing the menu label.
+    const [result] = rename
+      ? await pool.execute('UPDATE categories SET name=? WHERE id=?', [name.trim(), req.params.id])
+      : await pool.execute('UPDATE categories SET is_in_nav=? WHERE id=?', [isInNav, req.params.id]);
+    if (!result.affectedRows) return res.status(404).json({ error: 'Categoría no encontrada.' });
+    res.status(204).end();
   } catch (error) {
     if (error.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'La categoría ya existe.' });
     throw error;
@@ -242,7 +263,7 @@ async function saveEvent(req, res) {
 }
 app.post('/api/events', requireAuth, requireAdmin, saveEvent);
 app.put('/api/events/:id', requireAuth, requireAdmin, saveEvent);
-for (const [path, field] of [['home', 'isOnHome'], ['featured', 'isFeatured']]) {
+for (const [path, field] of [['home', 'isOnHome'], ['featured', 'isFeatured'], ['collections', 'isInCollections']]) {
   app.patch(`/api/events/:id/${path}`, requireAuth, requireAdmin, async (req, res) => {
     await updatePlacement(pool, req.params.id, field, req.body?.[field]);
     res.status(204).end();
@@ -370,8 +391,8 @@ app.post('/api/event-submissions/:id/review', requireAuth, requireAdmin, async (
 });
 
 async function publishedMatches() {
-  const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency FROM football_matches WHERE is_published=TRUE ORDER BY match_date");
-  return rows;
+  const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency,is_in_collections AS isInCollections FROM football_matches WHERE is_published=TRUE ORDER BY match_date,match_time,id");
+  return rows.map((item) => ({ ...item, isInCollections: Boolean(item.isInCollections) }));
 }
 
 app.get('/api/football', async (_req, res) => {
@@ -387,6 +408,13 @@ app.put('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
   const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
   if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
   const [result] = await pool.execute('UPDATE football_matches SET home_team=?,away_team=?,match_date=?,match_time=?,stadium=?,city=?,price=?,currency=? WHERE id=?', [homeTeam, awayTeam, date, time || null, stadium, city, Number(price), currency, req.params.id]);
+  if (!result.affectedRows) return res.status(404).json({ error: 'Partido no encontrado.' });
+  res.status(204).end();
+});
+app.patch('/api/football/:id/collections', requireAuth, requireAdmin, async (req, res) => {
+  const value = req.body?.isInCollections;
+  if (typeof value !== 'boolean') return res.status(400).json({ error: 'Indica la visibilidad del partido.' });
+  const [result] = await pool.execute('UPDATE football_matches SET is_in_collections=? WHERE id=? AND is_published=TRUE', [value, req.params.id]);
   if (!result.affectedRows) return res.status(404).json({ error: 'Partido no encontrado.' });
   res.status(204).end();
 });
@@ -489,6 +517,15 @@ async function ensureEventColumns() {
     await pool.query('ALTER TABLE events ADD COLUMN is_on_home BOOLEAN NOT NULL DEFAULT FALSE AFTER is_featured');
     await pool.query('UPDATE events SET is_on_home=TRUE WHERE is_published=TRUE AND is_featured=TRUE');
   }
+  if (!names.has('is_in_collections')) {
+    // Collections used to use the catalog selection. Copy it only on first upgrade.
+    await pool.query('ALTER TABLE events ADD COLUMN is_in_collections BOOLEAN NOT NULL DEFAULT FALSE AFTER is_on_home');
+    await pool.query('UPDATE events SET is_in_collections=TRUE WHERE is_on_home=TRUE');
+  }
+  const [matchColumns] = await pool.query("SHOW COLUMNS FROM football_matches LIKE 'is_in_collections'");
+  if (!matchColumns.length) await pool.query('ALTER TABLE football_matches ADD COLUMN is_in_collections BOOLEAN NOT NULL DEFAULT TRUE');
+  const [categoryColumns] = await pool.query("SHOW COLUMNS FROM categories LIKE 'is_in_nav'");
+  if (!categoryColumns.length) await pool.query('ALTER TABLE categories ADD COLUMN is_in_nav BOOLEAN NOT NULL DEFAULT TRUE');
 }
 
 async function ensureEventSubmissionSchema() {
