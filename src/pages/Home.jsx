@@ -15,7 +15,7 @@ import HomeCollections, { HomeCollection } from '../components/HomeCollections';
 import { homeEventCard } from '../../shared/homeCollections';
 import PromoBanner from '../components/PromoBanner';
 import { bannerDefaults } from '../../shared/bannerDefaults';
-import { eventCity, normalizeSearch } from '../services/eventService';
+import { normalizeSearch } from '../services/eventService';
 import './Home.css';
 import { apiRequest } from '../services/api';
 
@@ -43,7 +43,7 @@ function SearchResultCard({ event }) {
 export default function Home() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const { query, city, dateFilter, page } = readHomeSearch(params);
+  const { query, dateFilter, page } = readHomeSearch(params);
   const [draft, setDraft] = useState(null);
   const searchTerm = draft?.query === query ? draft.value : query;
   const changeFilters = (changes) => {
@@ -142,36 +142,27 @@ export default function Home() {
     };
   }, []);
   const term = normalizeSearch(query);
-  const cities = Array.from(new Map(
-    [...allEvents.map(eventCity), ...matches.map((match) => match.city?.trim())]
-      .filter(Boolean).map((name) => [normalizeSearch(name), name]),
-  ), ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label, 'es'));
-  const selectedCity = cities.some((option) => option.value === city) ? city : '';
-  const cityEvents = allEvents.filter((event) => !selectedCity || normalizeSearch(eventCity(event)) === selectedCity);
-  const cityMatches = matches.filter((match) => !selectedCity || normalizeSearch(match.city || '') === selectedCity);
   const [from, to] = dateRange(dateFilter);
   const matchesDate = ({ date }) => dateFilter === 'all' || Boolean(date && date.slice(0, 10) >= from && date.slice(0, 10) <= to);
-  const datedEvents = cityEvents.filter(matchesDate);
-  const datedMatches = cityMatches.filter(matchesDate);
-  const items = searchTerm || term ? searchItems(datedEvents, datedMatches, metadata, !selectedCity && dateFilter === 'all') : [];
+  const datedEvents = allEvents.filter(matchesDate);
+  const datedMatches = matches.filter(matchesDate);
+  const items = searchTerm || term ? searchItems(datedEvents, datedMatches, metadata, dateFilter === 'all') : [];
   const results = matchingItems(items, term);
   const events = term ? results.filter((item) => item.type !== 'football')
-    : homeCards.filter((event) => !selectedCity || normalizeSearch(eventCity(event)) === selectedCity)
-      .map((event) => homeEventCard(event)).filter(matchesDate);
+    : homeCards.map((event) => homeEventCard(event)).filter(matchesDate);
   const collectionEvents = datedEvents.filter((event) => event.isInCollections ?? event.isOnHome);
   const visibleMatches = term ? results.filter((item) => item.type === 'football') : datedMatches.filter((match) => match.isInCollections !== false);
   const emptyMessage = eventsStatus === 'loading' ? 'Cargando eventos…'
     : eventsStatus === 'error' ? 'No se pudieron cargar los eventos. Volveremos a intentarlo en unos segundos.'
-    : term || selectedCity || dateFilter !== 'all' ? 'No encontramos eventos con estos filtros.'
+    : term || dateFilter !== 'all' ? 'No encontramos eventos con estos filtros.'
     : 'Por ahora no hay eventos en inicio.';
 
   return <div className="home">
     <HeroSection search={{ onSearch: search, searchTerm, setSearchTerm: (value) => setDraft({ query, value }),
-      cities, city: selectedCity, onCityChange: (city) => changeFilters({ city }),
       items, status: eventsStatus, onRefresh: () => refreshSearch.current?.() }} />
     <CategoryNav />
     {!term && <>
-      <EventSlider events={cityEvents.filter((event) => event.isFeatured !== false)} />
+      <EventSlider events={allEvents.filter((event) => event.isFeatured !== false)} />
       <PromoBanner placement="top" config={banners?.top} />
     </>}
     <div className="home__date-filters" role="group" aria-label="Filtrar por fecha">
@@ -188,7 +179,7 @@ export default function Home() {
       </>
     ) : (
       <div className="home__events">
-        <HomeCollection key={`${selectedCity}:${dateFilter}`} items={events} title="Eventos" pageSize={events.length} />
+        <HomeCollection key={dateFilter} items={events} title="Eventos" pageSize={events.length} />
         {events.length > 0 || collectionEvents.length > 0 || visibleMatches.length > 0 ? (
           <>
             <PromoBanner placement="middle" config={banners?.middle} />

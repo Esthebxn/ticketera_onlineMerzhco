@@ -165,13 +165,6 @@ test('las ediciones y tarjetas nuevas de Home Collection aparecen solo en la pri
     assert.equal(find('.home-collections [aria-label="Otros eventos"] .catalog-card__title').textContent, source.title);
     assert.ok(find('.event-slider__link').getAttribute('aria-label').includes(source.title));
     assert.equal(document.querySelector('.featured-events__pagination'), null);
-    assert.doesNotMatch(find('.search-bar-city select').textContent, /Sala principal/);
-    const city = find('.search-bar-city select');
-    await act(async () => {
-      city.value = 'lima';
-      city.dispatchEvent(new window.Event('change', { bubbles: true }));
-    });
-    assert.equal(find('.home__events > .home-collection .catalog-card__title').textContent, card.title);
   } finally { delete catalog.homeCards; }
 });
 
@@ -234,41 +227,50 @@ test('/eventos no mezcla la portada, pagina de diez en diez y regresa a la pági
 });
 
 test('los filtros se pueden compartir, borrar y cambiar sin perder parámetros ajenos', () => {
-  const params = new URLSearchParams('origen=boletin&fecha=otro&pagina=-1');
-  assert.deepEqual(readHomeSearch(params), { query: '', city: '', page: 1, dateFilter: 'all' });
-  const filters = { query: 'R&B + salsa', city: 'lima', dateFilter: 'today', page: 2 };
+  const params = new URLSearchParams('origen=boletin&fecha=otro&pagina=-1&ciudad=lima');
+  assert.deepEqual(readHomeSearch(params), { query: '', page: 1, dateFilter: 'all' });
+  const filters = { query: 'R&B + salsa', dateFilter: 'today', page: 2 };
   const next = changeHomeSearch(params, filters);
   assert.deepEqual(readHomeSearch(new URLSearchParams(next.toString())), filters);
-  for (const change of [{ query: 'teatro' }, { city: 'cusco' }, { dateFilter: 'all' }]) {
+  for (const change of [{ query: 'teatro' }, { dateFilter: 'all' }]) {
     assert.equal(changeHomeSearch(next, change).has('pagina'), false);
   }
-  assert.equal(changeHomeSearch(next, { query: '', city: '', dateFilter: 'all' }).toString(), 'origen=boletin');
+  assert.equal(changeHomeSearch(next, { query: '', dateFilter: 'all' }).toString(), 'origen=boletin');
   assert.equal(eventBackLink({ categoryBack: '/futbol?pagina=2' }), '/futbol?pagina=2');
   assert.deepEqual(eventBackLink({ catalogSearch: '?pagina=3' }), { pathname: '/eventos', search: '?pagina=3' });
 });
 
-test('se recuperan la consulta, la ciudad, la fecha y la página al volver de una ficha', async () => {
-  await open('/?ciudad=lima&fecha=today');
+test('Inicio permite buscar una ciudad por texto y omite el filtro de enlaces antiguos', async () => {
+  await open('/?ciudad=lima');
+  assert.equal(document.querySelector('.search-bar select, .search-bar-city'), null);
+  await type('cusco');
+  assert.match(find('.search-result').textContent, /Teatro, Cusco/);
+  await click('.search-bar-button');
+  assert.equal(location.search, '?q=cusco');
+  assert.equal(find('.event-card-title').textContent, 'Música 12');
+});
+
+test('se recuperan la consulta, la fecha y la página al volver de una ficha', async () => {
+  await open('/?fecha=today');
   await type('musica');
-  assert.equal(location.search, '?ciudad=lima&fecha=today');
+  assert.equal(location.search, '?fecha=today');
   await click('.search-bar-button');
   await click('button[aria-label="Página 2"]');
-  assert.equal(document.querySelectorAll('.event-card').length, 3);
+  assert.equal(document.querySelectorAll('.event-card').length, 4);
   await click('.event-card-buy-button');
   assert.equal(location.pathname, '/evento/9');
   await click('.event-details__back');
-  assert.equal(location.search, '?ciudad=lima&fecha=today&q=musica&pagina=2');
+  assert.equal(location.search, '?fecha=today&q=musica&pagina=2');
   assert.equal(input().value, 'musica');
-  assert.equal(find('.search-bar-city select').value, 'lima');
   assert.equal(find('.event-card-title').textContent, 'Música 9');
   await click('.home__date-filters button:first-child');
-  assert.equal(location.search, '?ciudad=lima&q=musica');
+  assert.equal(location.search, '?q=musica');
   await click('.event-card-link');
   assert.equal(location.pathname, '/evento-destacado/1');
   await click('.featured-event-back');
   assert.equal(input().value, 'musica');
   await type('');
-  assert.equal(location.search, '?ciudad=lima');
+  assert.equal(location.search, '');
 });
 
 test('una sugerencia de partido conserva los resultados en el historial', { timeout: 5000 }, async () => {

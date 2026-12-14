@@ -57,7 +57,7 @@ export const buyers = [
   topic('entradas', 'Entradas', contact, [
     ['mis-entradas', '¿Dónde encuentro mis entradas?', 'Consulta la referencia que recibiste al registrar el pedido.', 'Al finalizar aparece una referencia que comienza con ME. Si tu pago ya se confirmó y aún no tienes el boleto, indica esa referencia, el correo de tu cuenta y el evento al equipo de atención.'],
     ['correo-equivocado', '¿Qué hago si me equivoqué de correo?', 'Solicita una revisión de los datos asociados a tu pedido.', 'Prepara el número ME, el nombre del evento y la dirección correcta. El equipo podrá verificar tu identidad y orientarte sobre el cambio.'],
-    ['buscar', '¿Cómo encuentro un evento?', 'Busca por nombre, categoría o ciudad en la portada.', 'Prueba con una palabra del título. Si no aparece, cambia la ciudad y selecciona «Todas las fechas» para ampliar los resultados.', ['/', 'Ir al inicio']],
+    ['buscar', '¿Cómo encuentro un evento?', 'Escribe el nombre, la categoría o la ciudad en el buscador de inicio.', 'Prueba con una palabra del título y selecciona «Todas las fechas» para ampliar los resultados.', ['/', 'Ir al inicio']],
     ['cuenta', '¿Necesito una cuenta para comprar?', 'Puedes explorar eventos y preparar el carrito sin registrarte.', 'Para completar el pedido, inicia sesión. Si aún no tienes una cuenta, usa el botón «Registrar» y vuelve al carrito.', ['/registro', 'Registrar mi cuenta']],
     ['zonas', '¿Dónde veo el mapa de zonas?', 'Los eventos destacados pueden incluir un plano del recinto.', 'Abre el evento desde el carrusel y busca «Entradas y zonas». Si no aparece un mapa, consulta la distribución con el organizador.', events],
   ]),

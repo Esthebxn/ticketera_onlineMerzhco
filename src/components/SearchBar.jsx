@@ -14,7 +14,7 @@ const shortDate = (value) => {
   return Number.isNaN(date.getTime()) ? formatDate(value) : new Intl.DateTimeFormat('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(date);
 };
 
-const SearchBar = ({ onSearch, searchTerm, setSearchTerm, cities, city, onCityChange, items, status, onRefresh }) => {
+const SearchBar = ({ onSearch, searchTerm, setSearchTerm, items, status, onRefresh }) => {
   const listRef = useRef(null);
   const [activeKey, setActiveKey] = useState(null);
   const [focused, setFocused] = useState(false);
@@ -66,13 +66,6 @@ const SearchBar = ({ onSearch, searchTerm, setSearchTerm, cities, city, onCityCh
         autoComplete="off" role="combobox" aria-label="Buscar eventos" aria-expanded={isOpen} aria-autocomplete="list"
         aria-controls={isOpen ? 'event-search-results' : undefined}
         aria-activedescendant={activeIndex >= 0 ? 'event-option-' + activeIndex : undefined} />
-      <label className="search-bar-city">
-        <MapPin size={17} aria-hidden="true" />
-        <select aria-label="Ciudad" value={city} onChange={(event) => onCityChange(event.target.value)}>
-          <option value="">Todas las ciudades</option>
-          {cities.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
       <button type="submit" className="search-bar-button">Buscar</button>
     </form>
     {isOpen && <section className="search-results" aria-label="Resultados de búsqueda">
