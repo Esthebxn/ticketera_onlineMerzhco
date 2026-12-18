@@ -231,6 +231,25 @@ export function eventDetailsPath(event, linkToTickets = false) {
   return `/${featured ? 'evento-destacado' : 'evento'}/${event.id}`;
 }
 
+const musicCategories = new Set(['conciertos', 'cumbia', 'salsa', 'rock', 'folklore']);
+
+export function buildTicketListings(event, catalog) {
+  const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Lima' }).format(new Date());
+  const others = (catalog?.events ?? []).filter((item) => item.id !== event.id && item.date >= today);
+  const title = normalizeSearch(event.title);
+  const dates = [event, ...others.filter((item) => normalizeSearch(item.title) === title)];
+  // The catalog is chronological. Keep other shows out of the date count.
+  const priority = (item) => {
+    if (event.category && item.category === event.category) return 0;
+    if (musicCategories.has(event.categorySlug) && musicCategories.has(item.categorySlug)) return 1;
+    return 2;
+  };
+  const suggestions = dates.length === 1
+    ? others.sort((a, b) => priority(a) - priority(b)).slice(0, 2)
+    : [];
+  return { dates, suggestions };
+}
+
 // Helper function to format price
 export const formatPrice = (price, currency = 'S/') => {
   const displayCurrency = !currency || currency === 'PEN' ? 'S/' : currency;

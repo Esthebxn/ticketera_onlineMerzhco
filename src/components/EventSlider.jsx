@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import EventLink from './EventLink';
-import { ChevronLeft, ChevronRight, Pause, Play } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { formatEventSchedule } from '../services/eventService';
 import { nextSlide, slideIndexes } from './sliderNavigation';
 import './EventSlider.css';
@@ -97,13 +97,6 @@ export default function EventSlider({ events: slides = [] }) {
 
   return (
     <section className="event-carousel event-slider" aria-label="Eventos recomendados">
-      {count > 1 && (
-        <button type="button" className="event-slider__playback"
-          aria-label={paused ? 'Reanudar carrusel' : 'Pausar carrusel'}
-          onClick={() => setPaused((value) => !value)}>
-          {paused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
-        </button>
-      )}
       <EventLink className="event-slider__link" to={`/evento-destacado/${event.id}`} aria-label={`Ver evento: ${event.title}`}
         onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setPaused(true); }}
         style={{ '--direction': direction }}>

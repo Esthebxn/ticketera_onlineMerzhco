@@ -94,11 +94,7 @@ test('el carrusel avanza solo, respeta la navegación manual y se pausa al ocult
   await advance(4000);
   assert.equal(current(), '/evento-destacado/1');
 
-  await click('Pausar carrusel');
   await click('Evento 3: Evento 3');
-  await advance(10000);
-  assert.equal(current(), '/evento-destacado/3');
-  await click('Reanudar carrusel');
   visibility(true);
   await advance(10000);
   visibility(false);

@@ -9,13 +9,12 @@
   position: relative;
   display: block;
   width: 100%;
-  aspect-ratio: 3 / 2;
-  max-height: 540px;
+  aspect-ratio: 1412.5 / 446.19;
+  max-height: 720px;
 }
 
 .event-slider__link:focus-visible,
 .event-slider__arrow:focus-visible,
-.event-slider__playback:focus-visible,
 .event-slider__pagination button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: -3px;
@@ -70,11 +69,13 @@
   left: calc(-100% * var(--direction));
 }
 
-.event-slider__arrow,
-.event-slider__playback {
+.event-slider__arrow {
   position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
   display: grid;
   place-items: center;
+  width: clamp(44px, 4vw, 52px);
   aspect-ratio: 1;
   border-radius: 50%;
   background: rgb(0 0 0 / 48%);
@@ -82,24 +83,10 @@
   transition: background-color 180ms ease;
 }
 
-.event-slider__arrow {
-  top: 50%;
-  transform: translateY(-50%);
-  width: clamp(44px, 4vw, 52px);
-}
-
 .event-slider__arrow--prev { left: clamp(8px, 2vw, 28px); }
 .event-slider__arrow--next { right: clamp(8px, 2vw, 28px); }
 
-.event-slider__playback {
-  z-index: 1;
-  right: clamp(10px, 2vw, 20px);
-  bottom: clamp(10px, 2vw, 20px);
-  width: 32px;
-}
-
-.event-slider__arrow:is(:hover, :focus-visible),
-.event-slider__playback:is(:hover, :focus-visible) {
+.event-slider__arrow:is(:hover, :focus-visible) {
   background: rgb(0 0 0 / 75%);
 }
 

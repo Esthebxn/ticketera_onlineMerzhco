@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import HeroSection from '../components/HeroSection';
 import CategoryNav from '../components/CategoryNav';
 import FeaturedEvents from '../components/FeaturedEvents';
 import EventCard from '../components/EventCard';
 import CategoryArtwork from '../../shared/CategoryArtwork';
 import { matchingItems, searchItems } from '../services/eventSearch';
-import { changeHomeSearch, dateFilters, readHomeSearch } from '../services/homeSearch';
+import { changeHomeSearch, readHomeSearch } from '../services/homeSearch';
 import EventLink from '../components/EventLink';
 import EventSlider from '../components/EventSlider';
 import FootballEvents from '../components/FootballEvents';
@@ -63,6 +63,8 @@ export default function Home() {
   const [matches, setMatches] = useState([]);
   const [metadata, setMetadata] = useState(null);
   const refreshSearch = useRef(null);
+  const dateFilterStrip = useRef(null);
+  const [quickFilter, setQuickFilter] = useState(null);
   const [banners, setBanners] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -148,13 +150,55 @@ export default function Home() {
   const datedMatches = matches.filter(matchesDate);
   const items = searchTerm || term ? searchItems(datedEvents, datedMatches, metadata, dateFilter === 'all') : [];
   const results = matchingItems(items, term);
-  const events = term ? results.filter((item) => item.type !== 'football')
-    : homeCards.map((event) => homeEventCard(event)).filter(matchesDate);
-  const collectionEvents = datedEvents.filter((event) => event.isInCollections ?? event.isOnHome);
-  const visibleMatches = term ? results.filter((item) => item.type === 'football') : datedMatches.filter((match) => match.isInCollections !== false);
+  const homeQuickTabs = [
+    { id: 'all', label: 'Todos', dateFilter: 'all' },
+    { id: 'today', label: '¡Hoy!', dateFilter: 'today' },
+    { id: 'tomorrow', label: 'Mañana', dateFilter: 'tomorrow' },
+    { id: 'popular', label: '¡Más Populares!', popular: true },
+    { id: 'weekend', label: 'Este Fin de Semana', dateFilter: 'weekend' },
+    { id: 'newyear', label: 'Año Nuevo 2027', keywords: ['ano nuevo', '2027'] },
+    { id: 'international', label: 'Eventos Internacionales', keywords: ['internacional'] },
+    { id: 'veranazo', label: 'Veranazo', keywords: ['veran'] },
+    { id: 'rustica', label: 'Rustica', keywords: ['rustica'] },
+    { id: 'copera', label: 'Tradición Copera 2026', keywords: ['copera', 'tradicion'] },
+    { id: 'chepita', label: 'Villa Chepita', keywords: ['chepita'] },
+  ];
+  const activeTabIndex = Math.max(0, homeQuickTabs.findIndex((tab) => (
+    tab.dateFilter ? !quickFilter && dateFilter === tab.dateFilter : quickFilter === tab.id
+  )));
+  const activeQuick = homeQuickTabs.find((tab) => tab.id === quickFilter);
+  const matchesQuickTab = (item) => {
+    if (!activeQuick) return true;
+    if (activeQuick.popular) return item.isFeatured !== false;
+    const text = normalizeSearch([item.title, item.category, item.location, item.stadium, item.city].filter(Boolean).join(' '));
+    return activeQuick.keywords.some((keyword) => text.includes(keyword));
+  };
+  const selectQuickTab = (tab) => {
+    if (tab.dateFilter) {
+      setQuickFilter(null);
+      changeFilters({ dateFilter: tab.dateFilter });
+      return;
+    }
+    setQuickFilter(tab.id);
+    if (dateFilter !== 'all') changeFilters({ dateFilter: 'all' });
+  };
+  const stepQuickTab = (direction) => {
+    const nextIndex = Math.max(0, Math.min(homeQuickTabs.length - 1, activeTabIndex + direction));
+    if (nextIndex === activeTabIndex) return;
+    selectQuickTab(homeQuickTabs[nextIndex]);
+    dateFilterStrip.current?.children?.[nextIndex]?.scrollIntoView?.({
+      inline: 'nearest', block: 'nearest', behavior: 'smooth',
+    });
+  };
+  const isFiltered = dateFilter !== 'all' || Boolean(quickFilter);
+
+  const events = (term ? results.filter((item) => item.type !== 'football')
+    : homeCards.map((event) => homeEventCard(event)).filter(matchesDate)).filter(matchesQuickTab);
+  const collectionEvents = datedEvents.filter((event) => event.isInCollections ?? event.isOnHome).filter(matchesQuickTab);
+  const visibleMatches = (term ? results.filter((item) => item.type === 'football') : datedMatches.filter((match) => match.isInCollections !== false)).filter(matchesQuickTab);
   const emptyMessage = eventsStatus === 'loading' ? 'Cargando eventos…'
     : eventsStatus === 'error' ? 'No se pudieron cargar los eventos. Volveremos a intentarlo en unos segundos.'
-    : term || dateFilter !== 'all' ? 'No encontramos eventos con estos filtros.'
+    : term || dateFilter !== 'all' || quickFilter ? 'No encontramos eventos con estos filtros.'
     : 'Por ahora no hay eventos en inicio.';
 
   return <div className="home">
@@ -165,10 +209,25 @@ export default function Home() {
       <EventSlider events={allEvents.filter((event) => event.isFeatured !== false)} />
       <PromoBanner placement="top" config={banners?.top} />
     </>}
-    <div className="home__date-filters" role="group" aria-label="Filtrar por fecha">
-      {dateFilters.map(([value, label]) => (
-        <button key={value} type="button" aria-pressed={dateFilter === value} onClick={() => changeFilters({ dateFilter: value })}>{label}</button>
-      ))}
+    <div className="home__date-bar">
+      <button type="button" className="home__date-arrow" aria-label="Filtro anterior"
+        disabled={activeTabIndex <= 0} onClick={() => stepQuickTab(-1)}>
+        <ChevronLeft size={16} aria-hidden="true" />
+      </button>
+      <div ref={dateFilterStrip} className="home__date-filters" role="group" aria-label="Filtrar por fecha">
+        {homeQuickTabs.map((tab) => {
+          const pressed = tab.dateFilter ? !quickFilter && dateFilter === tab.dateFilter : quickFilter === tab.id;
+          return (
+            <button key={tab.id} type="button" aria-pressed={pressed} onClick={() => selectQuickTab(tab)}>
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+      <button type="button" className="home__date-arrow" aria-label="Siguiente filtro"
+        disabled={activeTabIndex >= homeQuickTabs.length - 1} onClick={() => stepQuickTab(1)}>
+        <ChevronRight size={16} aria-hidden="true" />
+      </button>
     </div>
     {term ? (
       <>
@@ -182,7 +241,7 @@ export default function Home() {
         <HomeCollection key={dateFilter} items={events} title="Eventos" pageSize={events.length} />
         {events.length > 0 || collectionEvents.length > 0 || visibleMatches.length > 0 ? (
           <>
-            <PromoBanner placement="middle" config={banners?.middle} />
+            {!isFiltered && <PromoBanner placement="middle" config={banners?.middle} />}
             <HomeCollections events={collectionEvents} matches={visibleMatches} />
           </>
         ) : <p className="home__empty" role="status">{emptyMessage}</p>}

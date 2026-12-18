@@ -14,31 +14,103 @@ const pages = {
   },
   '/cookies': {
     icon: Cookie, eyebrow: 'INFORMACIÓN DE NAVEGACIÓN', title: 'Política de cookies',
-    intro: 'Merz Publicidad no usa cookies propias para guardar tu sesión. El sitio utiliza almacenamiento del navegador para que algunas funciones trabajen correctamente.',
+    documentLayout: true,
+    intro: 'Merz Publicidad recoge en este documento su Política de Cookies y Almacenamiento Local. El sitio utiliza tecnologías esenciales del navegador para garantizar el funcionamiento correcto de las distintas secciones de la plataforma, recordar tu sesión y conservar tu carrito de entradas.',
     sections: [
-      ['Almacenamiento local', 'Se guarda la sesión de tu cuenta y el contenido del carrito en el almacenamiento local del navegador.'],
-      ['Almacenamiento de sesión', 'Se usa temporalmente para recordar a qué página volver después de iniciar sesión y para conservar un borrador de publicación durante el proceso.'],
-      ['Control', 'Puedes borrar estos datos desde la configuración de tu navegador. Si los eliminas, quizá tengas que iniciar sesión otra vez y el carrito guardado se vaciará.'],
+      [
+        '¿Qué son las cookies?',
+        [
+          'Las cookies son pequeños archivos de texto ubicados en el directorio del navegador de tu computadora o dispositivo móvil. Cuando visitas un sitio web, se envía información al navegador que permite recordar ciertos datos técnicos durante tu navegación.',
+          'Además de cookies técnicas, Merz Publicidad utiliza almacenamiento local (localStorage) y almacenamiento de sesión (sessionStorage) del navegador para que la plataforma funcione de forma rápida y segura.',
+        ],
+      ],
+      [
+        '¿Para qué sirven en nuestra plataforma?',
+        [
+          'Nos permiten conservar el estado técnico de tu navegación mientras exploras eventos, inicias sesión o agregas entradas a tu carrito:',
+          '• Autenticación y sesión de cuenta: recordar que iniciaste sesión para acceder a tus compras o al envío de propuestas.',
+          '• Carrito de compras: mantener las entradas seleccionadas aunque recargues la página.',
+          '• Flujo de regreso y borradores: recordar la página desde la que iniciaste sesión y conservar temporalmente los datos mientras creas o editas una propuesta de evento.',
+          '• Preferencias de usuario: guardar eventos marcados como favoritos en tu navegador.',
+        ],
+      ],
+      [
+        '¿Cuáles son los tipos de almacenamiento y cookies?',
+        [
+          'Almacenamiento esencial de sesión: datos necesarios para funciones básicas como mantener tu sesión activa y navegar entre las secciones protegidas del sitio.',
+          'Almacenamiento persistente local: datos que permanecen en tu navegador entre visitas (como tu carrito o eventos favoritos) hasta que decidas cerrarlos o borrarlos.',
+          'Almacenamiento temporal de navegación: información guardada únicamente durante la pestaña o flujo actual, como la ruta de retorno tras iniciar sesión.',
+        ],
+      ],
+      [
+        'Control y eliminación desde tu navegador',
+        [
+          'Puedes configurar tu navegador para bloquear o eliminar las cookies y los datos de almacenamiento local en cualquier momento desde la sección de privacidad o historial.',
+          'Ten en cuenta que, si eliminas estos datos, es posible que debas volver a iniciar sesión y que el contenido guardado en tu carrito o tus favoritos locales se restablezca.',
+        ],
+      ],
     ], action: ['/ayuda', 'Ir al centro de ayuda'],
   },
   '/privacidad': {
     icon: ShieldCheck, eyebrow: 'TUS DATOS', title: 'Política de privacidad',
-    intro: 'Usamos la información necesaria para operar las funciones de Merz Publicidad y gestionar las solicitudes que envías.',
+    documentLayout: true,
+    intro: 'En Merz Publicidad usamos únicamente la información necesaria para operar las funciones de la plataforma, gestionar tus pedidos y revisar las propuestas de eventos que envías.',
     sections: [
-      ['Datos de cuenta', 'Al registrarte se solicitan nombre, correo y contraseña. La contraseña se almacena protegida mediante un hash.'],
-      ['Pedidos y publicaciones', 'Al enviar pedidos o propuestas de eventos, se guardan los datos relacionados para procesar y revisar esas solicitudes.'],
-      ['Imágenes', 'Las imágenes que adjuntas a una propuesta se almacenan para que el equipo pueda revisarla.'],
-      ['Tu navegador', 'La sesión y el carrito pueden permanecer guardados localmente en tu navegador. Consulta la Política de cookies para más información.'],
+      [
+        'Datos de cuenta',
+        [
+          'Al registrarte en la plataforma se solicitan tu nombre, correo electrónico y una contraseña. La contraseña se almacena protegida mediante un algoritmo de cifrado (hash) y nunca en texto plano.',
+        ],
+      ],
+      [
+        'Pedidos y publicaciones',
+        [
+          'Cuando registras un pedido o envías una propuesta de evento, se guardan los datos relacionados (título, fecha, lugar, precios e información de contacto) para procesar y revisar esas solicitudes.',
+        ],
+      ],
+      [
+        'Imágenes y afiches',
+        [
+          'Las imágenes y mapas de zonas que adjuntas al publicar un evento se almacenan en nuestros servidores para mostrarse en el catálogo público una vez aprobada la publicación.',
+        ],
+      ],
+      [
+        'Datos en tu navegador',
+        [
+          'Tu sesión iniciada, eventos favoritos y carrito de entradas pueden permanecer guardados localmente en tu navegador. Consulta la Política de cookies para más detalles sobre cómo gestionarlos.',
+        ],
+      ],
     ], action: ['/ayuda', 'Consultar ayuda'],
   },
   '/terminos': {
     icon: FileText, eyebrow: 'CONDICIONES DE USO', title: 'Términos y condiciones',
-    intro: 'Al usar Merz Publicidad, aceptas estas condiciones básicas para navegar, publicar propuestas y gestionar pedidos.',
+    documentLayout: true,
+    intro: 'Al usar Merz Publicidad, aceptas estas condiciones básicas para navegar por el catálogo, publicar propuestas de eventos y gestionar pedidos.',
     sections: [
-      ['Información de eventos', 'Los organizadores envían la información de sus eventos. Las propuestas pueden requerir revisión antes de publicarse.'],
-      ['Pedidos', 'Al confirmar un pedido se registra una solicitud pendiente. La plataforma todavía no procesa pagos en línea; no se confirma un cobro ni una entrada pagada desde este sitio.'],
-      ['Uso de la cuenta', 'Mantén tus datos de acceso privados y proporciona información correcta al registrarte o enviar una propuesta.'],
-      ['Disponibilidad', 'Los eventos y sus datos pueden cambiar. Revisa la información disponible en la página del evento antes de continuar.'],
+      [
+        'Información de eventos',
+        [
+          'Los organizadores envían los datos, precios y afiches de sus eventos. Las propuestas pueden requerir revisión del equipo antes de quedar visibles en el catálogo público.',
+        ],
+      ],
+      [
+        'Pedidos y entradas',
+        [
+          'Al confirmar un pedido se registra una solicitud pendiente. La plataforma todavía no procesa pagos en línea; no se confirma un cobro ni una entrada pagada automáticamente desde este sitio.',
+        ],
+      ],
+      [
+        'Uso de la cuenta',
+        [
+          'Mantén tus credenciales de acceso privadas y proporciona información veraz y actualizada al registrarte o al enviar una propuesta de evento.',
+        ],
+      ],
+      [
+        'Disponibilidad y cambios',
+        [
+          'Los horarios, ubicaciones, precios y disponibilidad de los eventos pueden cambiar. Revisa siempre la ficha del evento antes de continuar con tu solicitud.',
+        ],
+      ],
     ], action: ['/eventos', 'Ver eventos'],
   },
   '/libro-de-reclamaciones': {
@@ -71,5 +143,30 @@ export default function FooterInfoPage() {
 
   const page = pages[pathname] || pages['/sobre-nosotros'];
   const Icon = page.icon;
+
+  if (page.documentLayout) {
+    return (
+      <main className="footer-info footer-info--document">
+        <section className="footer-info__content footer-info__content--document" aria-labelledby="legal-page-title">
+          <div className="footer-info__document-body">
+            <h1 id="legal-page-title">{page.title}</h1>
+            <p className="footer-info__document-intro">{page.intro}</p>
+            {page.sections.map(([title, paragraphs]) => (
+              <div className="footer-info__document-block" key={title}>
+                <h2>{title}</h2>
+                {(Array.isArray(paragraphs) ? paragraphs : [paragraphs]).map((text, index) => (
+                  <p key={index}>{text}</p>
+                ))}
+              </div>
+            ))}
+          </div>
+          <div className="footer-info__actions">
+            <Link className="footer-info__button" to={page.action[0]}>{page.action[1]}<ArrowRight size={16} /></Link>
+          </div>
+        </section>
+      </main>
+    );
+  }
+
   return <main className="footer-info"><header className="footer-info__hero"><span><Icon size={16} /> {page.eyebrow}</span><h1>{page.title}</h1><p>{page.intro}</p></header><section className="footer-info__content"><div className="footer-info__sections">{page.sections.map(([title, text]) => <article className="footer-info__section" key={title}><h2>{title}</h2><p>{text}</p></article>)}</div><div className="footer-info__actions"><Link className="footer-info__button" to={page.action[0]}>{page.action[1]}<ArrowRight size={16} /></Link>{page.secondaryAction && <Link className="footer-info__button footer-info__button--secondary" to={page.secondaryAction[0]}>{page.secondaryAction[1]}<ArrowRight size={16} /></Link>}</div></section></main>;
 }

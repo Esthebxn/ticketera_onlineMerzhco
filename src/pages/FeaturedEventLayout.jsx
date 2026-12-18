@@ -53,7 +53,7 @@ function TicketRow({ event, artwork, onSelect }) {
   </li>;
 }
 
-function TicketList({ event, dates, suggestions, artwork }) {
+function TicketList({ event, dates, suggestions, artwork, heading }) {
   const dialog = useRef(null);
   const [selected, setSelected] = useState(null);
   useEffect(() => {
@@ -62,7 +62,7 @@ function TicketList({ event, dates, suggestions, artwork }) {
   const row = (item) => <TicketRow key={item.id} event={item} artwork={artwork} onSelect={setSelected} />;
 
   return <div className="featured-listings">
-    <h1>Entradas para {event.title}</h1>
+    <h1>{heading || `Entradas para ${event.title}`}</h1>
     <p className="featured-listings__count"><strong>{dates.length} {dates.length === 1 ? 'evento' : 'eventos'}</strong> en total</p>
     <ul className="featured-shows" aria-label="Fechas del evento">{dates.map(row)}</ul>
     {suggestions.length > 0 && <>
@@ -108,21 +108,37 @@ function EventProfile({ event, artwork }) {
   </aside>;
 }
 
-export default function FeaturedEventLayout({ event, slot, dates = [event], suggestions = [], artwork }) {
+export default function FeaturedEventLayout({
+  event,
+  slot,
+  dates = [event],
+  suggestions = [],
+  artwork,
+  backTo,
+  backClassName = '',
+  wrapperClassName = '',
+  heading,
+}) {
   const { state } = useLocation();
   const [failedPoster, setFailedPoster] = useState(null);
   const poster = event?.image !== failedPoster ? event?.image : null;
   const title = event?.title || `Espacio disponible ${slot}`;
-  return <div className="featured-event-page">
+  const resolvedBackTo = backTo ?? eventBackLink(state);
+  const wrapperClasses = wrapperClassName ? `featured-event-page ${wrapperClassName}` : 'featured-event-page';
+  const backClasses = backClassName
+    ? `featured-event-back featured-event-back--banner ${backClassName}`
+    : 'featured-event-back featured-event-back--banner';
+
+  return <div className={wrapperClasses}>
     <header className="featured-event-banner">
       {slot ? <EventSlotArtwork slot={slot} className="featured-event-banner__slot" />
         : poster ? <img src={poster} alt={`Afiche de ${title}`} onError={() => setFailedPoster(poster)} />
         : <div className="featured-event-banner-fallback"><Ticket size={40} /><span>{title}</span></div>}
-      <Link className="featured-event-back featured-event-back--banner" to={eventBackLink(state)}><ArrowLeft size={17} /> {state?.homeSearch ? 'Volver a resultados' : 'Volver a eventos'}</Link>
+      <Link className={backClasses} to={resolvedBackTo}><ArrowLeft size={17} /> {state?.homeSearch ? 'Volver a resultados' : 'Volver a eventos'}</Link>
     </header>
 
     {event ? <section className="featured-event-details" aria-label="Información y entradas del evento">
-      <TicketList event={event} dates={dates} suggestions={suggestions} artwork={artwork} />
+      <TicketList event={event} dates={dates} suggestions={suggestions} artwork={artwork} heading={heading} />
       <EventProfile event={event} artwork={artwork} />
     </section> : <section className="featured-event-pending">
       <h1>{title}</h1>
