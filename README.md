@@ -24,7 +24,11 @@ El panel está en `dashboard/` y cuenta con su propio proyecto Vite. Las imágen
 
 La web y el panel cargan los fondos de las tarjetas desde `/uploads/`. Al arrancar, la API copia los tres fondos predeterminados que falten en la carpeta de subida y conserva los archivos existentes. Las fotos elegidas para cada tarjeta tienen prioridad.
 
-Registro, inicio de sesión y pedidos pendientes usan la base de datos. Para cobrar de verdad aún falta integrar una pasarela de pago.
+La compra comienza al seleccionar una entrada en un evento y continúa por identificación, entradas, adicionales, pago y confirmación. Solo las cuentas registradas pueden crear pedidos. El checkout de Culqi se activa al configurar las llaves en `backend/.env`; hasta entonces los pedidos se registran como pendientes.
+
+### Configurar Culqi
+
+Añade `CULQI_PUBLIC_KEY=pk_test_...` y `CULQI_SECRET_KEY=sk_test_...` en `backend/.env`, reinicia la API y prueba con las credenciales de integración de Culqi. La llave privada se usa únicamente en el servidor. Para pagos diferidos, registra el webhook `https://TU_DOMINIO/api/payments/culqi/webhook` para el evento `order.status.changed`. El servidor consulta la orden en Culqi antes de marcarla como pagada. Al pasar a producción, cambia ambas llaves por las `live` y verifica el flujo completo con tu cuenta.
 
 ### Publicación en portada
 

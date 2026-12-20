@@ -352,7 +352,7 @@ test('el destacado separa las sugerencias y conserva el favorito al volver', asy
   assert.equal(find('.featured-favorite').getAttribute('aria-pressed'), 'false');
 });
 
-test('cada fecha muestra su propio mapa y precio y añade la entrada correcta', async () => {
+test('elegir una fecha usa su mapa y precio y abre el checkout con esa entrada', async () => {
   const second = { ...events[0], id: 23, price: 35, seatMap: '/uploads/zonas.jpg', time: '20:00', location: 'Arena, Cusco' };
   catalog.events = [...events, second, { ...second, id: 24, time: '22:00' }, { ...second, id: 25, date: '2000-01-01' }];
   await open('/evento-destacado/1');
@@ -365,9 +365,36 @@ test('cada fecha muestra su propio mapa y precio y añade la entrada correcta', 
   await click('dialog .featured-tickets');
   const cart = JSON.parse(window.localStorage.getItem('merz-event-cart'));
   assert.equal(cart.at(-1).id, second.id);
-  await click('.featured-ticket-dialog__close');
-  assert.equal(find('dialog').open, false);
-  await click('.featured-show:first-child .featured-tickets');
-  assert.equal(document.querySelector('dialog img'), null);
-  assert.equal(find('dialog[open] strong').textContent, 'S/ 20.00');
+  assert.equal(location.pathname, '/checkout');
+  assert.ok(find('.checkout-steps'));
+  assert.match(find('.checkout-login').textContent, /Solo las personas registradas/);
+});
+
+test('una cuenta registrada recorre entradas, adicionales y medios de pago', async () => {
+  window.localStorage.setItem('merz-event-cart', JSON.stringify([{ ...events[0], type: 'event', currency: 'PEN', quantity: 1 }]));
+  window.localStorage.setItem('merz-auth-token', 'sesion-de-prueba');
+  responses['/api/auth/me'] = { user: { id: 7, name: 'Ana Ruiz', email: 'ana@example.com', role: 'user' } };
+  responses['/api/payments/culqi/config'] = { enabled: false, publicKey: null };
+  try {
+    await open('/checkout');
+    assert.equal(find('.checkout-fields input[autocomplete="given-name"]').value, 'Ana');
+    const phone = find('.checkout-fields input[autocomplete="tel"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(phone, '987654321');
+      phone.dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+    await click('.checkout-buyer .checkout-button');
+    assert.match(find('.checkout-panel h2').textContent, /Selecciona tus entradas/);
+    await click('.checkout-quantity button:last-child');
+    assert.match(find('.checkout-summary__total').textContent, /40.00/);
+    await click('.checkout-actions .checkout-button');
+    assert.match(find('.checkout-no-extras').textContent, /Sin adicionales/);
+    await click('.checkout-actions .checkout-button');
+    assert.equal(document.querySelectorAll('.checkout-method').length, 5);
+    assert.match(find('.checkout-notice').textContent, /Culqi aún no está configurado/);
+  } finally {
+    window.localStorage.removeItem('merz-auth-token');
+    delete responses['/api/auth/me'];
+    delete responses['/api/payments/culqi/config'];
+  }
 });

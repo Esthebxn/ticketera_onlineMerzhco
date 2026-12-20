@@ -9,6 +9,7 @@ import FeaturedEventPage from './pages/FeaturedEventPage'
 import AuthPage from './pages/AuthPage'
 import CategoryPage from './pages/CategoryPage'
 import CartPage from './pages/CartPage'
+import CheckoutPage from './pages/CheckoutPage'
 import CreateEventPage from './pages/CreateEventPage'
 import PublishEventPage from './pages/PublishEventPage'
 import EventsPage from './pages/EventsPage'
@@ -70,6 +71,7 @@ function App() {
               <Route path="/futbol" element={<CategoryPage />} />
               <Route path="/categoria/:categoryId" element={<CategoryPage />} />
               <Route path="/carrito" element={<CartPage />} />
+              <Route path="/checkout" element={<CheckoutPage />} />
               <Route path="/crear-evento" element={<PublishEventPage />} />
               <Route path="/crear-evento/detalles" element={<CreateEventPage />} />
               <Route path="*" element={<section className="page-not-found"><h1>Página no encontrada</h1><p>Es posible que la dirección haya cambiado.</p><Link to="/eventos">Explorar eventos</Link></section>} />

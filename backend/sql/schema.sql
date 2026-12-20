@@ -149,6 +149,12 @@ CREATE TABLE IF NOT EXISTS orders (
   status ENUM('pending','paid','cancelled','refunded') NOT NULL DEFAULT 'pending',
   total DECIMAL(12,2) NOT NULL,
   currency CHAR(3) NOT NULL DEFAULT 'PEN',
+  culqi_order_id VARCHAR(60) NULL UNIQUE,
+  culqi_method VARCHAR(30) NULL,
+  culqi_charge_id VARCHAR(60) NULL UNIQUE,
+  culqi_source_id VARCHAR(90) NULL,
+  culqi_device_id VARCHAR(60) NULL,
+  culqi_charge_state ENUM('none','processing','3ds_required','unknown','paid') NOT NULL DEFAULT 'none',
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_orders_user FOREIGN KEY (user_id) REFERENCES users(id),
   INDEX idx_orders_user (user_id, created_at)

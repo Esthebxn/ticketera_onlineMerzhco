@@ -13,6 +13,11 @@ export async function requireAuth(req, res, next) {
     return next();
   }
 
+  return requireRegistered(req, res, next);
+}
+
+export async function requireRegistered(req, res, next) {
+  const token = req.get('authorization')?.replace(/^Bearer\s+/i, '');
   if (!token) return res.status(401).json({ error: 'Inicia sesión para continuar.' });
   let session;
   try {

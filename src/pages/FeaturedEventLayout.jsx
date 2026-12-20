@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowLeft, CalendarDays, Heart, MapPin, Ticket, X } from 'lucide-react';
-import AddToCartButton from '../components/AddToCartButton';
+import { ArrowLeft, CalendarDays, Heart, Ticket } from 'lucide-react';
 import EventSlotArtwork from '../components/EventSlotArtwork';
 import { CollectionPoster } from '../components/HomeCollections';
 import { formatEventSchedule, formatPrice } from '../services/eventService';
@@ -34,8 +33,10 @@ function FavoriteButton({ event }) {
   </button>;
 }
 
-function TicketRow({ event, artwork, onSelect }) {
+function TicketRow({ event, artwork }) {
   const schedule = formatEventSchedule(event.date, event.time).replace(' - ', ' • ');
+  const type = event.type === 'football' || event.homeTeam ? 'football' : 'event';
+  const checkoutUrl = '/checkout?evento=' + encodeURIComponent(type + ':' + event.id);
   return <li className="featured-show">
     <EventPoster event={event} artwork={artwork} />
     <div className="featured-show__info">
@@ -46,20 +47,15 @@ function TicketRow({ event, artwork, onSelect }) {
     </div>
     <FavoriteButton event={event} />
     <div className="featured-show__purchase">
-      <button type="button" className="featured-tickets" aria-haspopup="dialog" onClick={() => onSelect(event)}
-        aria-label={`Ver entradas para ${event.title}, ${schedule}`}>Ver entradas</button>
+      <Link to={checkoutUrl} target="_blank" rel="noopener noreferrer" className="featured-tickets"
+        aria-label={`Ver entradas para ${event.title}, ${schedule} en otra pestaña`}>Ver entradas</Link>
       <span>Desde {formatPrice(event.price, event.currency)}</span>
     </div>
   </li>;
 }
 
 function TicketList({ event, dates, suggestions, artwork, heading }) {
-  const dialog = useRef(null);
-  const [selected, setSelected] = useState(null);
-  useEffect(() => {
-    if (selected) dialog.current.showModal();
-  }, [selected]);
-  const row = (item) => <TicketRow key={item.id} event={item} artwork={artwork} onSelect={setSelected} />;
+  const row = (item) => <TicketRow key={item.id} event={item} artwork={artwork} />;
 
   return <div className="featured-listings">
     <h1>{heading || `Entradas para ${event.title}`}</h1>
@@ -70,27 +66,6 @@ function TicketList({ event, dates, suggestions, artwork, heading }) {
       <ul className="featured-shows">{suggestions.map(row)}</ul>
     </>}
 
-    <dialog className="featured-ticket-dialog" ref={dialog} aria-labelledby="ticket-title" onClose={() => setSelected(null)}>
-      <button type="button" className="featured-ticket-dialog__close" aria-label="Cerrar entradas" onClick={() => dialog.current.close()}>
-        <X size={20} aria-hidden="true" />
-      </button>
-      {selected && <>
-        <h2 id="ticket-title">{selected.title}</h2>
-        <p><CalendarDays size={16} aria-hidden="true" />{formatEventSchedule(selected.date, selected.time)}</p>
-        <p><MapPin size={16} aria-hidden="true" />{selected.location}</p>
-        {selected.seatMap && <figure>
-          <figcaption>Mapa de zonas</figcaption>
-          <img src={selected.seatMap} alt={`Mapa de zonas de ${selected.title}`} />
-        </figure>}
-        <div className="featured-ticket-dialog__price">
-          Entradas desde <strong>{formatPrice(selected.price, selected.currency)}</strong>
-        </div>
-        <div className="featured-ticket-dialog__actions">
-          <Link to="/carrito">Ver carrito</Link>
-          <AddToCartButton event={selected} className="featured-tickets" />
-        </div>
-      </>}
-    </dialog>
   </div>;
 }
 

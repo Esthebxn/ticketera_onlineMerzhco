@@ -11,7 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { constants, copyFile, mkdir, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { pool, checkDatabase } from './db.js';
-import { requireAuth, requireAdmin } from './auth.js';
+import { requireAuth, requireAdmin, requireRegistered } from './auth.js';
 import {
   publishedEvents, updatePlacement, writeEvent, listPageEvents, findPageEvent,
   adminPageEvents, savePageEvent, setPageEventVisibility, saveHomeCard, createHomeCard, homeCatalog,
@@ -23,6 +23,7 @@ import { eventImages } from '../../shared/eventImages.js';
 import { defaultAdminImageMB, imageExtensions, imageFormatError, imageSizeError } from '../../shared/imageUpload.js';
 import { searchMetadata } from './searchCatalog.js';
 import { parseContactRequest } from './contactRequests.js';
+import { culqiAmount, culqiPublicKey, culqiReady, culqiRequest, parseBuyer } from './culqi.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.resolve(here, '..', process.env.UPLOAD_DIR || 'uploads');
@@ -554,7 +555,7 @@ app.delete('/api/images/:id', requireAuth, requireAdmin, async (req, res) => {
   res.status(204).end();
 });
 
-app.post('/api/orders', requireAuth, async (req, res) => {
+app.post('/api/orders', requireRegistered, async (req, res) => {
   const items = req.body?.items;
   if (!Array.isArray(items) || items.length < 1 || items.length > 30) return res.status(400).json({ error: 'El pedido debe incluir entre 1 y 30 productos.' });
   const connection = await pool.getConnection();
@@ -597,10 +598,163 @@ app.post('/api/orders', requireAuth, async (req, res) => {
     throw error;
   } finally { connection.release(); }
 });
-app.get('/api/orders', requireAuth, async (req, res) => {
+app.get('/api/orders', requireRegistered, async (req, res) => {
   const isAdmin = req.user.role === 'admin';
   const [rows] = await pool.execute(`SELECT o.id,o.user_id AS userId,u.name AS customerName,u.email AS customerEmail,o.status,o.total,o.currency,o.created_at AS createdAt FROM orders o JOIN users u ON u.id=o.user_id ${isAdmin ? '' : 'WHERE o.user_id=?'} ORDER BY o.created_at DESC`, isAdmin ? [] : [req.user.sub]);
   res.json({ orders: rows });
+});
+
+app.get('/api/payments/culqi/config', (_req, res) => {
+  res.json({ enabled: culqiReady, publicKey: culqiReady ? culqiPublicKey : null });
+});
+
+async function confirmPaidOrder(connection, orderId) {
+  await connection.execute("UPDATE orders SET status='paid',culqi_charge_state=IF(culqi_charge_id IS NULL,culqi_charge_state,'paid') WHERE id=? AND status='pending'", [orderId]);
+  await connection.execute(`UPDATE event_submissions s
+    JOIN order_items i ON i.item_type='publication_fee' AND i.item_id=s.id
+    SET s.status='payment_confirmed'
+    WHERE i.order_id=? AND s.status='payment_pending'`, [orderId]);
+}
+
+app.post('/api/orders/:id/culqi-order', requireRegistered, async (req, res) => {
+  if (!culqiReady) return res.status(503).json({ error: 'Culqi aún no está configurado.' });
+  const method = String(req.body?.method || '');
+  if (!['yape', 'billetera', 'efectivo', 'cuotealo'].includes(method)) return res.status(400).json({ error: 'Medio de pago no válido.' });
+  const buyer = parseBuyer(req.body?.buyer);
+  const connection = await pool.getConnection();
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute('SELECT o.id,o.user_id,o.total,o.currency,o.status,o.culqi_order_id,o.culqi_method,o.culqi_charge_state,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=? FOR UPDATE', [req.params.id]);
+    const order = rows[0];
+    if (!order || String(order.user_id) !== String(req.user.sub)) { await connection.rollback(); return res.status(404).json({ error: 'Pedido no encontrado.' }); }
+    if (order.status !== 'pending' || order.currency !== 'PEN') { await connection.rollback(); return res.status(409).json({ error: 'Este pedido no se puede pagar con Culqi.' }); }
+    if (!['none'].includes(order.culqi_charge_state)) { await connection.rollback(); return res.status(409).json({ error: 'Ya hay un pago en proceso. Consulta el estado del pedido.' }); }
+    if (order.culqi_order_id) {
+      if (order.culqi_method !== method) { await connection.rollback(); return res.status(409).json({ error: 'Este pedido ya tiene otro medio de pago. Consulta su estado.' }); }
+      await connection.commit();
+      return res.json({ culqiOrderId: order.culqi_order_id });
+    }
+    const amount = culqiAmount(order.total);
+    if (amount < 600 || amount > 700000) { await connection.rollback(); return res.status(400).json({ error: 'El importe está fuera del rango admitido por Culqi.' }); }
+    const phone = buyer.phone.startsWith('+') ? buyer.phone : buyer.phone.length === 9 ? '+51' + buyer.phone : '+' + buyer.phone;
+    const { result } = await culqiRequest('/orders', { method: 'POST', body: {
+      amount, currency_code: 'PEN', description: 'Pedido Merz ' + order.id,
+      order_number: 'ME-' + order.id,
+      client_details: { first_name: buyer.firstName, last_name: buyer.lastName, email: order.email, phone_number: phone },
+      expiration_date: Math.floor(Date.now() / 1000) + 24 * 60 * 60,
+      confirm: false,
+      metadata: { merz_order_id: String(order.id) },
+    } });
+    if (!/^ord_(test|live)_/.test(result.id || '')) throw Object.assign(new Error('Culqi no devolvió una orden válida.'), { status: 502 });
+    await connection.execute('UPDATE orders SET culqi_order_id=?,culqi_method=? WHERE id=?', [result.id, method, order.id]);
+    await connection.commit();
+    res.json({ culqiOrderId: result.id });
+  } catch (error) {
+    await connection.rollback();
+    throw error;
+  } finally { connection.release(); }
+});
+
+async function syncCulqiOrder(orderId, providerId) {
+  const { result } = await culqiRequest('/orders/' + encodeURIComponent(providerId));
+  if (result.id !== providerId) throw Object.assign(new Error('Respuesta de Culqi no válida.'), { status: 502 });
+  if (result.state === 'paid') {
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+      const [rows] = await connection.execute('SELECT id,total,currency,status,culqi_order_id FROM orders WHERE id=? FOR UPDATE', [orderId]);
+      if (rows[0]?.culqi_order_id === providerId && rows[0].currency === result.currency_code && culqiAmount(rows[0].total) === result.amount) await confirmPaidOrder(connection, orderId);
+      await connection.commit();
+    } catch (error) { await connection.rollback(); throw error; }
+    finally { connection.release(); }
+  }
+  return result;
+}
+
+app.get('/api/orders/:id/payment-status', requireRegistered, async (req, res) => {
+  const [rows] = await pool.execute('SELECT id,user_id,status,culqi_order_id FROM orders WHERE id=?', [req.params.id]);
+  const order = rows[0];
+  if (!order || String(order.user_id) !== String(req.user.sub)) return res.status(404).json({ error: 'Pedido no encontrado.' });
+  const providerOrder = order.status === 'pending' && order.culqi_order_id && culqiReady ? await syncCulqiOrder(order.id, order.culqi_order_id) : null;
+  const [updated] = await pool.execute('SELECT status FROM orders WHERE id=?', [order.id]);
+  res.json({ status: updated[0].status, paymentCode: providerOrder?.payment_code || null });
+});
+
+app.post('/api/orders/:id/culqi-charge', requireRegistered, async (req, res) => {
+  if (!culqiReady) return res.status(503).json({ error: 'Culqi aún no está configurado.' });
+  const token = String(req.body?.token || '');
+  const deviceId = String(req.body?.deviceId || '');
+  const auth3DS = req.body?.authentication3DS;
+  if (!/^[a-z]{3}_(test|live)_[a-zA-Z0-9]{8,80}$/.test(token) || !/^[a-f0-9-]{36}$/i.test(deviceId)) return res.status(400).json({ error: 'Datos de pago no válidos.' });
+  const buyer = parseBuyer(req.body?.buyer);
+  const connection = await pool.getConnection();
+  let order;
+  try {
+    await connection.beginTransaction();
+    const [rows] = await connection.execute('SELECT o.*,u.email FROM orders o JOIN users u ON u.id=o.user_id WHERE o.id=? FOR UPDATE', [req.params.id]);
+    order = rows[0];
+    if (!order || String(order.user_id) !== String(req.user.sub)) { await connection.rollback(); return res.status(404).json({ error: 'Pedido no encontrado.' }); }
+    if (order.status === 'paid') { await connection.rollback(); return res.json({ status: 'paid' }); }
+    if (order.status !== 'pending' || order.currency !== 'PEN') { await connection.rollback(); return res.status(409).json({ error: 'Este pedido no se puede pagar con Culqi.' }); }
+    if (order.culqi_method !== (token.startsWith('ype_') ? 'yape' : null)) { await connection.rollback(); return res.status(409).json({ error: 'El token no corresponde al medio de pago elegido.' }); }
+    const resuming = order.culqi_charge_state === '3ds_required' && order.culqi_source_id === token && order.culqi_device_id === deviceId;
+    if (auth3DS && !resuming) { await connection.rollback(); return res.status(409).json({ error: 'La autenticación 3DS no corresponde al intento de pago.' }); }
+    if (!auth3DS && order.culqi_charge_state !== 'none') { await connection.rollback(); return res.status(409).json({ error: 'Ya hay un pago en proceso. Consulta el estado del pedido.' }); }
+    await connection.execute("UPDATE orders SET culqi_charge_state='processing',culqi_source_id=?,culqi_device_id=? WHERE id=?", [token, deviceId, order.id]);
+    await connection.commit();
+  } catch (error) { await connection.rollback(); throw error; }
+  finally { connection.release(); }
+
+  const amount = culqiAmount(order.total);
+  const chargeBody = {
+    amount, currency_code: 'PEN', email: order.email, source_id: token,
+    description: 'Pedido Merz ' + order.id,
+    antifraud_details: { first_name: buyer.firstName, last_name: buyer.lastName, phone_number: buyer.phone, device_finger_print_id: deviceId },
+    metadata: { merz_order_id: String(order.id) },
+  };
+  if (auth3DS) {
+    const fields = ['eci', 'xid', 'cavv', 'protocolVersion'];
+    if (typeof auth3DS !== 'object' || fields.some((field) => typeof auth3DS[field] !== 'string' || !auth3DS[field] || auth3DS[field].length > 300)
+      || (auth3DS.directoryServerTransactionId != null && (typeof auth3DS.directoryServerTransactionId !== 'string' || auth3DS.directoryServerTransactionId.length > 300))) {
+      await pool.execute("UPDATE orders SET culqi_charge_state='3ds_required' WHERE id=?", [order.id]);
+      return res.status(400).json({ error: 'Autenticación 3DS no válida.' });
+    }
+    chargeBody.authentication_3DS = Object.fromEntries(fields.map((field) => [field, auth3DS[field]]));
+    if (auth3DS.directoryServerTransactionId) chargeBody.authentication_3DS.directoryServerTransactionId = auth3DS.directoryServerTransactionId;
+  }
+  let payment;
+  try { payment = await culqiRequest('/charges', { method: 'POST', body: chargeBody }); }
+  catch (error) {
+    await pool.execute("UPDATE orders SET culqi_charge_state=? WHERE id=?", [error.status === 400 ? (auth3DS ? '3ds_required' : 'none') : 'unknown', order.id]);
+    throw error;
+  }
+  if (payment.status === 200) {
+    await pool.execute("UPDATE orders SET culqi_charge_state='3ds_required' WHERE id=?", [order.id]);
+    return res.status(202).json({ status: '3ds_required' });
+  }
+  if (payment.status !== 201 || !/^chr_(test|live)_/.test(payment.result.id || '') || payment.result.amount !== amount || payment.result.currency_code !== 'PEN') {
+    await pool.execute("UPDATE orders SET culqi_charge_state='unknown' WHERE id=?", [order.id]);
+    return res.status(502).json({ error: 'Culqi respondió de forma inesperada. Consulta el estado del pedido antes de intentar otro pago.' });
+  }
+  const done = await pool.getConnection();
+  try {
+    await done.beginTransaction();
+    await done.execute("UPDATE orders SET culqi_charge_id=?,culqi_charge_state='paid' WHERE id=?", [payment.result.id, order.id]);
+    await confirmPaidOrder(done, order.id);
+    await done.commit();
+  } catch (error) { await done.rollback(); throw error; }
+  finally { done.release(); }
+  res.json({ status: 'paid' });
+});
+
+app.post('/api/payments/culqi/webhook', async (req, res) => {
+  const body = req.body || {};
+  const id = [body.data?.object?.id, body.data?.id, body.object?.id, body.id].find((value) => /^ord_(test|live)_[a-zA-Z0-9]+$/.test(value || ''));
+  if (!id) return res.status(400).json({ error: 'Notificación no válida.' });
+  const [rows] = await pool.execute('SELECT id FROM orders WHERE culqi_order_id=?', [id]);
+  if (!rows[0]) return res.status(200).json({ received: true });
+  await syncCulqiOrder(rows[0].id, id);
+  res.json({ received: true });
 });
 
 app.use((error, _req, res, _next) => {
@@ -707,8 +861,19 @@ async function ensureCategoryPagesSchema() {
   ) ENGINE=InnoDB`);
 }
 
+async function ensurePaymentSchema() {
+  const [columns] = await pool.query('SHOW COLUMNS FROM orders');
+  const names = new Set(columns.map(({ Field }) => Field));
+  if (!names.has('culqi_order_id')) await pool.query('ALTER TABLE orders ADD COLUMN culqi_order_id VARCHAR(60) NULL UNIQUE');
+  if (!names.has('culqi_method')) await pool.query('ALTER TABLE orders ADD COLUMN culqi_method VARCHAR(30) NULL');
+  if (!names.has('culqi_charge_id')) await pool.query('ALTER TABLE orders ADD COLUMN culqi_charge_id VARCHAR(60) NULL UNIQUE');
+  if (!names.has('culqi_source_id')) await pool.query('ALTER TABLE orders ADD COLUMN culqi_source_id VARCHAR(90) NULL');
+  if (!names.has('culqi_device_id')) await pool.query('ALTER TABLE orders ADD COLUMN culqi_device_id VARCHAR(60) NULL');
+  if (!names.has('culqi_charge_state')) await pool.query("ALTER TABLE orders ADD COLUMN culqi_charge_state ENUM('none','processing','3ds_required','unknown','paid') NOT NULL DEFAULT 'none'");
+}
+
 const startedDirectly = import.meta.main ?? (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url));
 if (startedDirectly) app.listen(port, '0.0.0.0', async () => {
-  try { await checkDatabase(); await ensureEventColumns(); await ensureEventSubmissionSchema(); await ensureCategoryPagesSchema(); console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`); }
+  try { await checkDatabase(); await ensureEventColumns(); await ensureEventSubmissionSchema(); await ensureCategoryPagesSchema(); await ensurePaymentSchema(); console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`); }
   catch (error) { console.error(`API inició, pero no pudo preparar MariaDB: ${error.message}`); }
 });
