@@ -22,6 +22,7 @@ import { categoryCards, categoryListings } from '../../shared/categoryLayout.js'
 import { eventImages } from '../../shared/eventImages.js';
 import { defaultAdminImageMB, imageExtensions, imageFormatError, imageSizeError } from '../../shared/imageUpload.js';
 import { searchMetadata } from './searchCatalog.js';
+import { parseContactRequest } from './contactRequests.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const uploadDir = path.resolve(here, '..', process.env.UPLOAD_DIR || 'uploads');
@@ -332,6 +333,25 @@ const inquiryLimiter = rateLimit({
   message: { error: 'Has enviado varias solicitudes. Espera unos minutos antes de volver a intentarlo.' },
 });
 
+app.post('/api/contact-requests', inquiryLimiter, async (req, res) => {
+  const { value, error } = parseContactRequest(req.body);
+  if (error) return res.status(400).json({ error });
+  const [result] = await pool.execute(
+    `INSERT INTO contact_requests (request_type,document_number,subject,first_name,last_name,email,phone,message)
+      VALUES (?,?,?,?,?,?,?,?)`,
+    [value.requestType, value.document, value.subject, value.firstName, value.lastName,
+      value.email, value.phone, value.message],
+  );
+  res.status(201).json({ id: result.insertId });
+});
+
+app.get('/api/contact-requests', requireAuth, requireAdmin, async (_req, res) => {
+  const [rows] = await pool.execute(`SELECT id,request_type AS requestType,document_number AS document,
+    subject,first_name AS firstName,last_name AS lastName,email,phone,message,created_at AS createdAt
+    FROM contact_requests ORDER BY id DESC`);
+  res.json({ requests: rows });
+});
+
 app.post('/api/event-inquiries', inquiryLimiter, async (req, res) => {
   const body = req.body ?? {};
   const text = (field) => typeof body[field] === 'string' ? body[field].trim() : '';
@@ -616,6 +636,20 @@ async function ensureEventColumns() {
 }
 
 async function ensureEventSubmissionSchema() {
+  await pool.query(`CREATE TABLE IF NOT EXISTS contact_requests (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    request_type VARCHAR(120) NOT NULL,
+    document_number VARCHAR(20) NOT NULL,
+    subject VARCHAR(160) NOT NULL,
+    first_name VARCHAR(80) NOT NULL,
+    last_name VARCHAR(80) NOT NULL,
+    email VARCHAR(254) NOT NULL,
+    phone VARCHAR(30) NOT NULL,
+    message VARCHAR(500) NOT NULL,
+    accepted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX idx_contact_requests_created (created_at)
+  ) ENGINE=InnoDB`);
   await pool.query(`CREATE TABLE IF NOT EXISTS event_inquiries (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     contact_name VARCHAR(120) NOT NULL,

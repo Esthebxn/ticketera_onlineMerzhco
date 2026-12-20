@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   CalendarDays, Tags, Images, Plus, Pencil, Check, Menu, LogOut, PanelLeft, ChevronRight,
   ArrowRight, Upload, X, Search, RefreshCw, LayoutGrid, Trophy, Files,
-  ArrowLeft, ArrowUpRight,
+  ArrowLeft, ArrowUpRight, Mail,
 } from 'lucide-react';
 import { Brand, Empty, Heading, LocalUploadPicker, Poster, SearchResults, SearchBox, ViewSite } from './AdminUI';
 import { clean, dateLabel, price } from './format';
@@ -13,6 +13,7 @@ import { groupHomeCollections, homeEventCard } from '../../shared/homeCollection
 import { defaultAdminImageMB, imageExtensions, imageFormatError, imageSizeError } from '../../shared/imageUpload';
 import CategoryGridEditor from './CategoryGridEditor';
 import { HomeCardsPanel, HomeCardEditor } from './HomeCardsPanel';
+import ContactRequestsPanel from './ContactRequestsPanel';
 import './PanelAnuncios.css';
 
 const publicSiteUrl = (import.meta.env.VITE_PUBLIC_SITE_URL || (
@@ -27,6 +28,7 @@ const navItems = [
     description: 'Elige los afiches del carrusel de inicio. Usa una imagen horizontal para aprovechar el ancho del slider.' },
   { id: 'pageEvents', label: 'Página /eventos', icon: Files, field: 'isPublished', path: 'visibility',
     description: 'Estos eventos solo aparecen en /eventos. Se muestran 10 por página en orden de publicación.' },
+  { id: 'contactRequests', label: 'Solicitudes', icon: Mail },
 ];
 const emptyEvent = { title: '', categoryId: '', extraCategoryIds: [], date: '', time: '', location: '', price: '', image: '', seatMap: '' };
 const emptyMatch = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '' };
@@ -108,6 +110,7 @@ function Dashboard({ user }) {
   const [matches, setMatches] = useState([]);
   const [categories, setCategories] = useState([]);
   const [categoryPages, setCategoryPages] = useState([]);
+  const [contactRequests, setContactRequests] = useState([]);
   const [categoryDrafts, setCategoryDrafts] = useState(new Map());
   const selectedCategory = section === 'categories'
     ? [allCategories, ...categories].find((item) => item.slug === params.get('categoria')) : null;
@@ -206,6 +209,7 @@ function Dashboard({ user }) {
         setUploadedImages(images);
         setImageLimitMB(maxImageMB ?? defaultAdminImageMB);
       }],
+      ['solicitudes', '/api/contact-requests', ({ requests }) => setContactRequests(requests)],
     ];
     const results = await Promise.allSettled(resources.map(([, path, apply]) => apiRequest(path).then((data) => {
       if (requestId === latestRefresh.current) apply(data);
@@ -335,7 +339,7 @@ function Dashboard({ user }) {
         <button type="button" className="admin-icon admin-collapse" onClick={() => setCollapsed(!collapsed)}
           title={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed}><PanelLeft size={19} /></button>
         <div className="admin-breadcrumb"><span>Panel</span><ChevronRight size={14} /><strong>{activeNav.label}</strong></div>
-        {!editor && <label className="admin-search admin-global-search">
+        {!editor && section !== 'contactRequests' && <label className="admin-search admin-global-search">
           <Search size={17} />
           <input ref={searchInput} type="search" aria-label="Buscar en el panel" placeholder="Buscar en el panel"
             value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -345,7 +349,7 @@ function Dashboard({ user }) {
           onClick={refreshPanel} disabled={refreshing || loading}><RefreshCw size={17} /></button>
         <ViewSite href={publicSiteUrl + (selectedCategory
           ? (selectedCategory.slug === 'futbol' ? '/futbol' : '/categoria/' + encodeURIComponent(selectedCategory.slug))
-          : isEventsPage ? '/eventos' : '')} />
+          : isEventsPage ? '/eventos' : section === 'contactRequests' ? '/contacto' : '')} />
       </header>
       <div className="admin-content">
         {notice && <div className={`admin-notice admin-notice--${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
@@ -369,7 +373,8 @@ function Dashboard({ user }) {
             categories={isEventsPage || isHomeCollection ? [] : categories}
             onNavigate={setSection} onEdit={setForm} onCategory={selectCategory} close={() => setQuery('')} />}
           <div className="admin-section" hidden={Boolean(query.trim())}>
-            {isHomeCollection ? <HomeCardsPanel events={sectionEvents} onEdit={setForm} /> : section === 'categories'
+            {section === 'contactRequests' ? <ContactRequestsPanel requests={contactRequests} />
+              : isHomeCollection ? <HomeCardsPanel events={sectionEvents} onEdit={setForm} /> : section === 'categories'
               ? <CategoriesPanel key={selectedCategory?.slug} items={categories} pages={categoryPages} selected={selectedCategory}
                   onSelect={selectCategory} onToggle={togglePlacement}
                   drafts={categoryDrafts} onDraft={setCategoryDraft} onPublish={saveCategoryLayout}

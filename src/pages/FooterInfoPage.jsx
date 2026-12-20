@@ -69,6 +69,12 @@ const pages = {
         ],
       ],
       [
+        'Solicitudes de contacto',
+        [
+          'Cuando envías una solicitud de ayuda, guardamos el tipo de consulta, DNI o CE, nombres, apellidos, correo electrónico, celular, asunto y mensaje para que el equipo pueda revisar y responder tu caso.',
+        ],
+      ],
+      [
         'Imágenes y afiches',
         [
           'Las imágenes y mapas de zonas que adjuntas al publicar un evento se almacenan en nuestros servidores para mostrarse en el catálogo público una vez aprobada la publicación.',

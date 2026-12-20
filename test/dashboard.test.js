@@ -19,6 +19,9 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
     '/api/category-pages': { pages: ['todas', 'rock'].map((slug) => ({ slug, layout: { columns: 4, items: [] } })) },
     '/api/images': { maxImageMB: 1, images: [{ id: 9, url: '/uploads/rock.jpg', originalName: 'Rock.jpg' }] },
     '/api/admin/page-events': { events: [{ id: 3, title: 'Exclusivo', price: 25, isPublished: true }] },
+    '/api/contact-requests': { requests: [{ id: 7, requestType: 'Necesito ayuda con mis boletos',
+      document: '12345678', subject: 'Consulta de pedido', firstName: 'Ana', lastName: 'Pérez',
+      email: 'ana@example.com', phone: '987654321', message: 'Necesito ayuda con mi pedido.', createdAt: '2026-12-19' }] },
   };
   window.scrollTo = () => {};
   window.HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
@@ -72,10 +75,14 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
   };
   assert.equal(document.querySelector('.admin-login-card'), null);
   assert.deepEqual([...document.querySelectorAll('#admin-navigation button')].map((el) => el.textContent),
-    ['Colecciones', 'Categorías', 'Home Collection', 'Slider', 'Página /eventos']);
+    ['Colecciones', 'Categorías', 'Home Collection', 'Slider', 'Página /eventos', 'Solicitudes']);
   assert.equal(document.querySelector('h1').textContent, 'Colecciones');
   assert.deepEqual(new Set(requests.map(([path]) => path)), new Set(Object.keys(records)));
   assert.ok(authorizations.every((authorization) => authorization === null));
+  await click('Solicitudes');
+  assert.match(document.querySelector('.contact-request-card').textContent, /MC-7 · Consulta de pedido/);
+  assert.match(document.querySelector('.contact-request-card').textContent, /Necesito ayuda con mi pedido/);
+  await click('Colecciones');
   await click('Mostrar Local vs Visitante en Colecciones');
   assert.deepEqual(requests.at(-1), ['/api/football/1/collections', 'PATCH', { isInCollections: false }]);
   await click('Mostrar Concierto en Colecciones');
