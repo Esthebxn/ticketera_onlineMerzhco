@@ -44,24 +44,17 @@ function matchesEvent(event, categories, term) {
 }
 
 export default function PanelAnuncios() {
-  const [auth, setAuth] = useState(() => ({ checking: localPanelAccess || Boolean(getPanelToken()), user: null }));
+  if (localPanelAccess) return <Dashboard user={{ name: 'Administrador', role: 'admin' }} />;
+  return <AuthenticatedPanel />;
+}
+
+function AuthenticatedPanel() {
+  const [auth, setAuth] = useState(() => ({ checking: Boolean(getPanelToken()), user: null }));
   useEffect(() => {
     const token = getPanelToken();
-    if (!token && !localPanelAccess) return;
+    if (!token) return;
     let cancelled = false;
-    const check = async () => {
-      if (localPanelAccess) {
-        try {
-          const result = await apiRequest('/api/auth/me', { token: null });
-          sessionStorage.removeItem('merz-panel-token');
-          return result;
-        } catch (error) {
-          if (!token || error.status !== 401) throw error;
-        }
-      }
-      return apiRequest('/api/auth/me', { token });
-    };
-    check().then(({ user }) => {
+    apiRequest('/api/auth/me', { token }).then(({ user }) => {
       if (!cancelled) setAuth({ checking: false, user: user.role === 'admin' ? user : null });
     }).catch((error) => {
       if (cancelled) return;

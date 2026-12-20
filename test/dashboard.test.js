@@ -8,8 +8,8 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
   const { window } = new JSDOM('<div id="root"></div>', { url: 'http://localhost/panel-anuncios/?seccion=users' });
   const { document } = window;
   const requests = [];
+  const authorizations = [];
   const records = {
-    '/api/auth/me': { user: { name: 'Admin', role: 'admin' } },
     '/api/events?homeCards=true': { events: [
       { id: 1, title: 'Concierto', categoryId: 1, categorySlug: 'rock', isOnHome: true, isInCollections: true, isFeatured: false, price: 20 },
       { id: 5, title: 'Otro', categoryId: 1, isOnHome: false, price: 30 },
@@ -23,10 +23,13 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
   window.scrollTo = () => {};
   window.HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
   window.HTMLDialogElement.prototype.close ??= function () { this.open = false; };
+  window.sessionStorage.setItem('merz-panel-token', 'expired-panel-token');
+  window.localStorage.setItem('merz-auth-token', 'expired-site-token');
   Object.assign(globalThis, {
     window, document, FormData: window.FormData, sessionStorage: window.sessionStorage, localStorage: window.localStorage,
     IS_REACT_ACT_ENVIRONMENT: true,
     fetch: async (path, options) => {
+      authorizations.push(options.headers.get('Authorization'));
       if (path === '/api/images' && options.method === 'POST') {
         const file = options.body.get('image');
         assert.equal(options.headers.has('Content-Type'), false);
@@ -67,10 +70,12 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
     assert.ok(button, label);
     await act(async () => button.click());
   };
+  assert.equal(document.querySelector('.admin-login-card'), null);
   assert.deepEqual([...document.querySelectorAll('#admin-navigation button')].map((el) => el.textContent),
     ['Colecciones', 'Categorías', 'Home Collection', 'Slider', 'Página /eventos']);
   assert.equal(document.querySelector('h1').textContent, 'Colecciones');
   assert.deepEqual(new Set(requests.map(([path]) => path)), new Set(Object.keys(records)));
+  assert.ok(authorizations.every((authorization) => authorization === null));
   await click('Mostrar Local vs Visitante en Colecciones');
   assert.deepEqual(requests.at(-1), ['/api/football/1/collections', 'PATCH', { isInCollections: false }]);
   await click('Mostrar Concierto en Colecciones');

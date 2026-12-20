@@ -1,8 +1,9 @@
 export const localPanelAccess = import.meta.env.DEV && ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 
 export function getPanelToken() {
+  if (localPanelAccess) return null;
   return window.sessionStorage.getItem('merz-panel-token')
-    || (localPanelAccess ? null : window.localStorage.getItem('merz-auth-token'));
+    || window.localStorage.getItem('merz-auth-token');
 }
 
 export async function apiRequest(path, options = {}) {
