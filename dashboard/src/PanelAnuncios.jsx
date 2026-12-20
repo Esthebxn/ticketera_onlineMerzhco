@@ -461,6 +461,7 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
             <div className="admin-media-row">
               <Poster src={event[key]} alt={title} />
               <div><h3>{title}</h3>
+                {key === 'image' && <small className="admin-media-help">Se muestra en grande al abrir el evento desde «Comprar» en el inicio.</small>}
                 <label className="admin-upload"><Upload size={15} /> Subir imagen
                   <input type="file" aria-label={title} disabled={uploading || saving} accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0], key)} />
                 </label>

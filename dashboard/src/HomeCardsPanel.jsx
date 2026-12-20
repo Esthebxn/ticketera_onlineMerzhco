@@ -93,6 +93,9 @@ export function HomeCardEditor({ event, images, onSave, onUpload, onClose }) {
       <section className="admin-panel admin-fields">
         <h2>Vista previa</h2>
         <div className="home-card-editor__preview"><CardPreview item={homeEventCard(event, card)} /></div>
+        <small className="admin-media-help">{!event.id || event.homeOnly
+          ? 'Esta imagen también aparece grande en la ficha que se abre al pulsar «Comprar».'
+          : 'La ficha de compra usa el afiche del evento; actualízalo en Editar evento.'}</small>
         <label className="admin-upload"><Upload size={16} />{uploading ? 'Subiendo…' : 'Subir imagen'}
           <input type="file" aria-label="Imagen de la tarjeta" accept="image/png,image/jpeg,image/webp,image/gif"
             disabled={saving || uploading} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />

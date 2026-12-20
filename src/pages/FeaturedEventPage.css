@@ -19,7 +19,7 @@
 
 .featured-event-banner > img {
   width: 100%;
-  max-height: min(clamp(240px, 29vw, 607px), calc(100vh - var(--navbar-height)));
+  max-height: min(clamp(320px, 44vw, 760px), calc(100vh - var(--navbar-height)));
   object-fit: contain;
 }
 
@@ -37,7 +37,7 @@
   justify-items: center;
   gap: 12px;
   width: 100%;
-  min-height: min(clamp(240px, 29vw, 607px), calc(100vh - var(--navbar-height)));
+  min-height: min(clamp(320px, 44vw, 760px), calc(100vh - var(--navbar-height)));
   padding: 48px 24px;
   color: #fff;
   text-align: center;
