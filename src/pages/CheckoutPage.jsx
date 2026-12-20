@@ -132,9 +132,16 @@ export default function CheckoutPage() {
         method: 'POST',
         body: JSON.stringify({ token, buyer, deviceId, authentication3DS }),
       });
+      const reset3DSAttempt = () => apiRequest('/api/orders/' + created.id + '/culqi-charge/cancel-3ds', {
+        method: 'POST',
+        body: JSON.stringify({ token, deviceId }),
+      }).catch(() => {});
       let result = await charge();
       if (result.status === '3ds_required') {
-        if (!threeDS) throw new Error('Culqi solicitó una verificación adicional para este pago.');
+        if (!threeDS) {
+          await reset3DSAttempt();
+          throw new Error('Culqi solicitó una verificación adicional para este pago.');
+        }
         setBusy(false);
         const parameters = await new Promise((resolve, reject) => {
           const timeout = window.setTimeout(() => { window.removeEventListener('message', onMessage); reject(new Error('La verificación 3DS tardó demasiado.')); }, 120000);
@@ -147,9 +154,10 @@ export default function CheckoutPage() {
           };
           window.addEventListener('message', onMessage);
           threeDS.initAuthentication(token);
-        });
+        }).catch(async (failure) => { await reset3DSAttempt(); throw failure; });
         setBusy(true);
-        result = await charge(parameters);
+        try { result = await charge(parameters); }
+        catch (failure) { await reset3DSAttempt(); throw failure; }
       }
       if (result.status === 'paid') finish(created, 'paid');
       else setError('El pago sigue pendiente. Consulta el estado del pedido antes de reintentar.');

@@ -748,6 +748,14 @@ app.post('/api/orders/:id/culqi-charge', requireRegistered, async (req, res) => 
   res.json({ status: 'paid' });
 });
 
+app.post('/api/orders/:id/culqi-charge/cancel-3ds', requireRegistered, async (req, res) => {
+  const token = String(req.body?.token || '');
+  const deviceId = String(req.body?.deviceId || '');
+  if (!/^[a-z]{3}_(test|live)_[a-zA-Z0-9]{8,80}$/.test(token) || !/^[a-f0-9-]{36}$/i.test(deviceId)) return res.status(400).json({ error: 'Datos de pago no v\u00e1lidos.' });
+  const [result] = await pool.execute("UPDATE orders SET culqi_charge_state='none',culqi_source_id=NULL,culqi_device_id=NULL WHERE id=? AND user_id=? AND status='pending' AND culqi_charge_state='3ds_required' AND culqi_source_id=? AND culqi_device_id=?", [req.params.id, req.user.sub, token, deviceId]);
+  res.json({ released: Boolean(result.affectedRows) });
+});
+
 app.post('/api/payments/culqi/webhook', async (req, res) => {
   const body = req.body || {};
   const id = [body.data?.object?.id, body.data?.id, body.object?.id, body.id].find((value) => /^ord_(test|live)_[a-zA-Z0-9]+$/.test(value || ''));
