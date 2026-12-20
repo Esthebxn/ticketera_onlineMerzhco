@@ -465,7 +465,7 @@ app.post('/api/event-submissions/:id/review', requireAuth, requireAdmin, async (
 });
 
 async function publishedMatches() {
-  const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency,is_in_collections AS isInCollections FROM football_matches WHERE is_published=TRUE ORDER BY match_date,match_time,id");
+  const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,image_url AS image,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency,is_in_collections AS isInCollections FROM football_matches WHERE is_published=TRUE ORDER BY match_date,match_time,id");
   return rows.map((item) => ({ ...item, isInCollections: Boolean(item.isInCollections) }));
 }
 
@@ -473,23 +473,23 @@ app.get('/api/football', async (_req, res) => {
   res.json({ matches: await publishedMatches() });
 });
 app.post('/api/football', requireAuth, requireAdmin, async (req, res) => {
-  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
+  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN', image } = req.body;
   if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
   const target = req.body.publishCategory;
   if (target && !['futbol', 'todas'].includes(target)) return res.status(400).json({ error: 'Revisa la categoría del partido.' });
   const page = target && await categoryPage(target);
   const id = await inTransaction(async (db) => {
-    const [result] = await db.execute('INSERT INTO football_matches (home_team,away_team,match_date,match_time,stadium,city,price,currency,is_in_collections) VALUES (?,?,?,?,?,?,?,?,?)',
-      [homeTeam, awayTeam, date, time || null, stadium, city, Number(price), currency, !page]);
+    const [result] = await db.execute('INSERT INTO football_matches (home_team,away_team,image_url,match_date,match_time,stadium,city,price,currency,is_in_collections) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      [homeTeam, awayTeam, image || null, date, time || null, stadium, city, Number(price), currency, !page]);
     if (page) await publishCategoryCard(db, page, 'football:' + result.insertId);
     return result.insertId;
   });
   res.status(201).json({ id });
 });
 app.put('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
-  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN' } = req.body;
+  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN', image } = req.body;
   if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
-  const [result] = await pool.execute('UPDATE football_matches SET home_team=?,away_team=?,match_date=?,match_time=?,stadium=?,city=?,price=?,currency=? WHERE id=?', [homeTeam, awayTeam, date, time || null, stadium, city, Number(price), currency, req.params.id]);
+  const [result] = await pool.execute('UPDATE football_matches SET home_team=?,away_team=?,image_url=?,match_date=?,match_time=?,stadium=?,city=?,price=?,currency=? WHERE id=?', [homeTeam, awayTeam, image || null, date, time || null, stadium, city, Number(price), currency, req.params.id]);
   if (!result.affectedRows) return res.status(404).json({ error: 'Partido no encontrado.' });
   res.status(204).end();
 });
@@ -794,6 +794,8 @@ async function ensureEventColumns() {
   }
   const [matchColumns] = await pool.query("SHOW COLUMNS FROM football_matches LIKE 'is_in_collections'");
   if (!matchColumns.length) await pool.query('ALTER TABLE football_matches ADD COLUMN is_in_collections BOOLEAN NOT NULL DEFAULT TRUE');
+  const [matchImage] = await pool.query("SHOW COLUMNS FROM football_matches LIKE 'image_url'");
+  if (!matchImage.length) await pool.query('ALTER TABLE football_matches ADD COLUMN image_url VARCHAR(500) NULL AFTER away_team');
   const [categoryColumns] = await pool.query("SHOW COLUMNS FROM categories LIKE 'is_in_nav'");
   if (!categoryColumns.length) await pool.query('ALTER TABLE categories ADD COLUMN is_in_nav BOOLEAN NOT NULL DEFAULT TRUE');
 }

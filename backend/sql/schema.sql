@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS football_matches (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   home_team VARCHAR(140) NOT NULL,
   away_team VARCHAR(140) NOT NULL,
+  image_url VARCHAR(500) NULL,
   match_date DATE NOT NULL,
   match_time TIME NULL,
   stadium VARCHAR(220) NOT NULL,

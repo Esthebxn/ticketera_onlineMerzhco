@@ -31,7 +31,7 @@ const navItems = [
   { id: 'contactRequests', label: 'Solicitudes', icon: Mail },
 ];
 const emptyEvent = { title: '', categoryId: '', extraCategoryIds: [], date: '', time: '', location: '', price: '', image: '', seatMap: '' };
-const emptyMatch = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '' };
+const emptyMatch = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '', image: '' };
 const allCategories = { slug: 'todas', name: 'Todas las categorías' };
 
 function categoryListings(event, categories) {
@@ -364,7 +364,7 @@ function Dashboard({ user }) {
           !form ? <div className="admin-panel"><Empty>Este evento no está disponible.</Empty><button className="admin-secondary" onClick={() => setForm(null)}>Volver</button></div>
             : isHomeCollection ? <HomeCardEditor key={editor} event={form} images={uploadedImages} onClose={() => setForm(null)}
                 onSave={saveCard} onUpload={uploadImage} />
-            : editingMatch ? <MatchEditor key={editor} initial={form} onClose={() => setForm(null)} onSave={saveEvent} category={selectedCategory} />
+            : editingMatch ? <MatchEditor key={editor} initial={form} onClose={() => setForm(null)} onSave={saveEvent} onUpload={uploadImage} images={uploadedImages} category={selectedCategory} />
             : <EventEditor key={section + editor} initial={form} pageEvent={isEventsPage} categories={categories} images={uploadedImages} onClose={() => setForm(null)}
                 onSave={saveEvent} onUpload={uploadImage} sectionLabel={activeNav.label} fromCategory={selectedCategory} />
         ) : <>
@@ -576,7 +576,8 @@ function PlacementPanel({ section, events, matches, categories, onToggle, onEdit
       <div className="admin-slider-grid">
         {items.map((item) => <article key={cardKey(item)} className="admin-slider-card">
           {item.type === 'football'
-            ? <div className="admin-match-poster"><Trophy size={24} /><strong>{item.homeTeam} vs {item.awayTeam}</strong></div>
+            ? item.image ? <Poster src={item.image} name={`${item.homeTeam} vs ${item.awayTeam}`} alt={`${item.homeTeam} vs ${item.awayTeam}`} />
+              : <div className="admin-match-poster"><Trophy size={24} /><strong>{item.homeTeam} vs {item.awayTeam}</strong></div>
             : <Poster src={item.image} name={item.title} />}
           <div>
             <small>{item.category && item.category + ' · '}{dateLabel(item.date)}</small>
@@ -596,13 +597,25 @@ function PlacementPanel({ section, events, matches, categories, onToggle, onEdit
   </>;
 }
 
-function MatchEditor({ initial, onSave, onClose, category }) {
+function MatchEditor({ initial, onSave, onClose, category, images, onUpload }) {
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
+  const upload = async (file) => {
+    if (!file) return;
+    setUploading(true);
+    setError('');
+    try {
+      const result = await onUpload(file);
+      setDraft((current) => ({ ...current, image: result.url }));
+    }
+    catch (failure) { setError(failure.message); }
+    finally { setUploading(false); }
+  };
   const submit = async (event) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || uploading) return;
     setSaving(true);
     try { await onSave(draft); }
     catch (failure) { setError(failure.message); }
@@ -621,7 +634,19 @@ function MatchEditor({ initial, onSave, onClose, category }) {
           <input required={key !== 'time'} type={type} min={type === 'number' ? 0 : undefined} step={type === 'number' ? 0.01 : undefined}
             value={draft[key] ?? ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
         </label>)}
-        <button className="admin-primary" disabled={saving}><Check size={16}/> {initial.id ? 'Guardar cambios' : 'Publicar partido'}</button>
+        <button className="admin-primary" disabled={saving || uploading}><Check size={16}/> {saving ? 'Guardando…' : initial.id ? 'Guardar cambios' : 'Publicar partido'}</button>
+      </div>
+      <div className="admin-media-input">
+        <div className="admin-media-row">
+          <Poster src={draft.image} alt="Afiche del partido" />
+          <div><h3>Afiche del partido</h3><small className="admin-media-help">Se muestra grande al abrir el partido desde «Comprar».</small>
+            <label className="admin-upload"><Upload size={15} />{uploading ? 'Subiendo…' : 'Subir imagen'}
+              <input type="file" aria-label="Afiche del partido" disabled={uploading || saving} accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+          </div>
+          {draft.image && <button type="button" className="admin-icon" aria-label="Quitar afiche del partido" onClick={() => setDraft({ ...draft, image: '' })}><X size={17} /></button>}
+        </div>
+        <LocalUploadPicker images={images} selected={draft.image} onSelect={(url) => setDraft({ ...draft, image: url })} label="Elegir de la biblioteca" />
       </div>
       {error && <p role="alert" className="admin-login-error">{error}</p>}
     </div>
