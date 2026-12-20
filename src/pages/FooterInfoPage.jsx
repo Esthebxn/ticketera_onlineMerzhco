@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { ArrowRight, BookOpen, Building2, Cookie, FileText, Mail, ShieldCheck } from 'lucide-react';
+import { ArrowRight, BookOpen, Building2, Cookie, FileText, ShieldCheck } from 'lucide-react';
 import './FooterInfoPage.css';
 
 const pages = {
@@ -119,14 +119,6 @@ const pages = {
     sections: [
       ['Datos de tu compra', 'Ten a mano el nombre del evento, la fecha de compra y el número de pedido, si lo tienes.'],
       ['Detalle de la solicitud', 'Anota qué ocurrió y qué solución solicitas. Conserva los comprobantes relacionados con tu pedido.'],
-    ],
-  },
-  '/contacto': {
-    icon: Mail, eyebrow: 'ESTAMOS PARA AYUDARTE', title: 'Contacto',
-    intro: 'Cuéntanos qué necesitas y elige el canal más útil para resolverlo.',
-    sections: [
-      ['Preguntas sobre tu cuenta o pedidos', 'Visita el centro de ayuda para consultar respuestas sobre compras, acceso y pedidos.'],
-      ['¿Quieres publicar un evento?', 'Envía los datos y el afiche de tu evento desde el formulario de publicación.'],
     ],
   },
 };

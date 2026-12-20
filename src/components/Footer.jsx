@@ -49,6 +49,17 @@ function footerUrl(value) {
   }
 }
 
+export function SocialLinks({ content, className = 'footer__social' }) {
+  return <div className={className}>
+    {networks.map(({ name, key, home, icon }) => (
+      <a key={key} href={footerUrl(content[key]) || home} aria-label={name} target="_blank" rel="noopener noreferrer">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
+      </a>
+    ))}
+  </div>;
+}
+
 function ComplaintsBook({ url }) {
   const badge = (
     <>
@@ -90,14 +101,7 @@ export default function Footer() {
         ))}
         <div>
           <h2>Redes sociales</h2>
-          <div className="footer__social">
-            {networks.map(({ name, key, home, icon }) => (
-              <a key={key} href={footerUrl(content[key]) || home} aria-label={name} target="_blank" rel="noopener noreferrer">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-                  strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{icon}</svg>
-              </a>
-            ))}
-          </div>
+          <SocialLinks content={content} />
         </div>
       </div>
       <p className="footer__copyright">{content.footerCopyright}</p>

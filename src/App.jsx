@@ -16,6 +16,7 @@ import GiveawayPage from './pages/GiveawayPage'
 import { giveawayPath } from '../shared/bannerDefaults'
 import HelpPage from './pages/HelpPage'
 import FooterInfoPage from './pages/FooterInfoPage'
+import ContactPage from './pages/ContactPage'
 import { CartProvider } from './context/CartContext'
 import './index.css'
 
@@ -60,7 +61,7 @@ function App() {
               <Route path="/cookies" element={<FooterInfoPage />} />
               <Route path="/privacidad" element={<FooterInfoPage />} />
               <Route path="/terminos" element={<FooterInfoPage />} />
-              <Route path="/contacto" element={<FooterInfoPage />} />
+              <Route path="/contacto" element={<ContactPage />} />
               <Route path="/libro-de-reclamaciones" element={<FooterInfoPage />} />
               <Route path="/evento/:id" element={<EventDetails />} />
               <Route path="/espacio/:slotId" element={<EventSlotPage />} />
