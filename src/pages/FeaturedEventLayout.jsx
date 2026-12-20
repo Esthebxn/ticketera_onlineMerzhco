@@ -4,6 +4,7 @@ import { ArrowLeft, CalendarDays, Heart, Ticket } from 'lucide-react';
 import EventSlotArtwork from '../components/EventSlotArtwork';
 import { CollectionPoster } from '../components/HomeCollections';
 import { formatEventSchedule, formatPrice } from '../services/eventService';
+import { useCart } from '../context/CartContext';
 import { eventBackLink } from '../services/homeSearch';
 import './FeaturedEventPage.css';
 
@@ -34,9 +35,8 @@ function FavoriteButton({ event }) {
 }
 
 function TicketRow({ event, artwork }) {
+  const { addItem } = useCart();
   const schedule = formatEventSchedule(event.date, event.time).replace(' - ', ' • ');
-  const type = event.type === 'football' || event.homeTeam ? 'football' : 'event';
-  const checkoutUrl = '/checkout?evento=' + encodeURIComponent(type + ':' + event.id);
   return <li className="featured-show">
     <EventPoster event={event} artwork={artwork} />
     <div className="featured-show__info">
@@ -47,8 +47,8 @@ function TicketRow({ event, artwork }) {
     </div>
     <FavoriteButton event={event} />
     <div className="featured-show__purchase">
-      <Link to={checkoutUrl} target="_blank" rel="noopener noreferrer" className="featured-tickets"
-        aria-label={`Ver entradas para ${event.title}, ${schedule} en otra pestaña`}>Ver entradas</Link>
+      <Link to="/checkout" onClick={() => addItem(event)} className="featured-tickets"
+        aria-label={`Comprar entradas para ${event.title}, ${schedule}`}>Comprar entradas</Link>
       <span>Desde {formatPrice(event.price, event.currency)}</span>
     </div>
   </li>;

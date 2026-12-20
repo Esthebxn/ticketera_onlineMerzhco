@@ -4,7 +4,6 @@ import EventLink from './EventLink';
 import { Trophy, Calendar, Clock, MapPin, ArrowRight } from 'lucide-react';
 import { footballEvents, formatDate, formatPrice } from '../services/eventService';
 import './FootballEvents.css';
-import AddToCartButton from './AddToCartButton';
 
 const FootballEvents = ({ events = footballEvents, showAllLink = false }) => {
   return (
@@ -44,7 +43,7 @@ const FootballEvents = ({ events = footballEvents, showAllLink = false }) => {
                   {formatPrice(match.price, match.currency)}
                   <span>desde</span>
                 </div>
-                <AddToCartButton event={{ ...match, category: 'Fútbol' }} className="football-card__button" label="Añadir" />
+                <EventLink className="football-card__button" to={`/partido/${match.id}`}>Comprar</EventLink>
               </div>
             </div>
           ))}

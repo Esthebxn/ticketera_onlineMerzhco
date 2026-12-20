@@ -3,7 +3,6 @@ import EventLink from './EventLink';
 import { Calendar, Clock, MapPin, Ticket } from 'lucide-react';
 import './EventCard.css';
 import { eventDetailsPath, formatDate, formatPrice } from '../services/eventService';
-import AddToCartButton from './AddToCartButton';
 
 const EventCard = ({ event, linkToTickets = false }) => {
   const { title, image, date, time, category, location, price, currency } = event;
@@ -45,9 +44,7 @@ const EventCard = ({ event, linkToTickets = false }) => {
         </EventLink>
         <div className="event-card-footer">
           <span className="event-card-price">Desde {formattedPrice}</span>
-          {linkToTickets
-            ? <EventLink className="event-card-buy-button" to={details} aria-label={`Ver entradas de ${title}`}>Ver entradas</EventLink>
-            : <AddToCartButton event={event} className="event-card-buy-button" label="Añadir" />}
+          <EventLink className="event-card-buy-button" to={details} aria-label={`Comprar entradas para ${title}`}>Comprar</EventLink>
         </div>
       </div>
     </article>
