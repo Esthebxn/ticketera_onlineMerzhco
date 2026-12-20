@@ -696,7 +696,8 @@ app.post('/api/orders/:id/culqi-charge', requireRegistered, async (req, res) => 
     if (!order || String(order.user_id) !== String(req.user.sub)) { await connection.rollback(); return res.status(404).json({ error: 'Pedido no encontrado.' }); }
     if (order.status === 'paid') { await connection.rollback(); return res.json({ status: 'paid' }); }
     if (order.status !== 'pending' || order.currency !== 'PEN') { await connection.rollback(); return res.status(409).json({ error: 'Este pedido no se puede pagar con Culqi.' }); }
-    if (order.culqi_method !== (token.startsWith('ype_') ? 'yape' : null)) { await connection.rollback(); return res.status(409).json({ error: 'El token no corresponde al medio de pago elegido.' }); }
+    const tokenMethod = token.startsWith('ype_') ? 'yape' : null;
+    if (tokenMethod ? ![null, 'yape'].includes(order.culqi_method) : order.culqi_method !== null) { await connection.rollback(); return res.status(409).json({ error: 'El token no corresponde al medio de pago elegido.' }); }
     const resuming = order.culqi_charge_state === '3ds_required' && order.culqi_source_id === token && order.culqi_device_id === deviceId;
     if (auth3DS && !resuming) { await connection.rollback(); return res.status(409).json({ error: 'La autenticación 3DS no corresponde al intento de pago.' }); }
     if (!auth3DS && order.culqi_charge_state !== 'none') { await connection.rollback(); return res.status(409).json({ error: 'Ya hay un pago en proceso. Consulta el estado del pedido.' }); }

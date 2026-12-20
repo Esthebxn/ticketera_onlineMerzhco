@@ -172,7 +172,8 @@ export default function CheckoutPage() {
         finish(created, 'pending');
         return;
       }
-      const gatewayOrder = method === 'tarjeta' ? null : await apiRequest('/api/orders/' + created.id + '/culqi-order', {
+      const needsGatewayOrder = ['billetera', 'efectivo', 'cuotealo'].includes(method);
+      const gatewayOrder = needsGatewayOrder ? await apiRequest('/api/orders/' + created.id + '/culqi-order', {
         method: 'POST',
         body: JSON.stringify({ buyer, method }),
       });
