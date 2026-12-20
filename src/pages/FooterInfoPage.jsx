@@ -10,7 +10,7 @@ const pages = {
       ['Descubre', 'Explora eventos, conciertos y partidos publicados en la plataforma.'],
       ['Organiza', 'Si organizas un evento, puedes enviar sus datos y afiche para que el equipo los revise.'],
       ['Compra', 'Agrega eventos al carrito y consulta el estado de tu pedido desde tu cuenta. Los pedidos actuales quedan pendientes mientras se integra el pago en línea.'],
-    ], action: ['/eventos', 'Explorar eventos'],
+    ],
   },
   '/cookies': {
     icon: Cookie, eyebrow: 'INFORMACIÓN DE NAVEGACIÓN', title: 'Política de cookies',
@@ -49,7 +49,7 @@ const pages = {
           'Ten en cuenta que, si eliminas estos datos, es posible que debas volver a iniciar sesión y que el contenido guardado en tu carrito o tus favoritos locales se restablezca.',
         ],
       ],
-    ], action: ['/ayuda', 'Ir al centro de ayuda'],
+    ],
   },
   '/privacidad': {
     icon: ShieldCheck, eyebrow: 'TUS DATOS', title: 'Política de privacidad',
@@ -80,7 +80,7 @@ const pages = {
           'Tu sesión iniciada, eventos favoritos y carrito de entradas pueden permanecer guardados localmente en tu navegador. Consulta la Política de cookies para más detalles sobre cómo gestionarlos.',
         ],
       ],
-    ], action: ['/ayuda', 'Consultar ayuda'],
+    ],
   },
   '/terminos': {
     icon: FileText, eyebrow: 'CONDICIONES DE USO', title: 'Términos y condiciones',
@@ -111,7 +111,7 @@ const pages = {
           'Los horarios, ubicaciones, precios y disponibilidad de los eventos pueden cambiar. Revisa siempre la ficha del evento antes de continuar con tu solicitud.',
         ],
       ],
-    ], action: ['/eventos', 'Ver eventos'],
+    ],
   },
   '/libro-de-reclamaciones': {
     icon: BookOpen, eyebrow: 'AYUDA', title: 'Libro de Reclamaciones',
@@ -119,7 +119,7 @@ const pages = {
     sections: [
       ['Datos de tu compra', 'Ten a mano el nombre del evento, la fecha de compra y el número de pedido, si lo tienes.'],
       ['Detalle de la solicitud', 'Anota qué ocurrió y qué solución solicitas. Conserva los comprobantes relacionados con tu pedido.'],
-    ], action: ['/contacto', 'Consultar opciones de contacto'], secondaryAction: ['/ayuda', 'Centro de ayuda'],
+    ],
   },
   '/contacto': {
     icon: Mail, eyebrow: 'ESTAMOS PARA AYUDARTE', title: 'Contacto',
@@ -127,7 +127,7 @@ const pages = {
     sections: [
       ['Preguntas sobre tu cuenta o pedidos', 'Visita el centro de ayuda para consultar respuestas sobre compras, acceso y pedidos.'],
       ['¿Quieres publicar un evento?', 'Envía los datos y el afiche de tu evento desde el formulario de publicación.'],
-    ], action: ['/ayuda', 'Abrir centro de ayuda'], secondaryAction: ['/crear-evento', 'Publicar un evento'],
+    ],
   },
 };
 
@@ -160,13 +160,10 @@ export default function FooterInfoPage() {
               </div>
             ))}
           </div>
-          <div className="footer-info__actions">
-            <Link className="footer-info__button" to={page.action[0]}>{page.action[1]}<ArrowRight size={16} /></Link>
-          </div>
         </section>
       </main>
     );
   }
 
-  return <main className="footer-info"><header className="footer-info__hero"><span><Icon size={16} /> {page.eyebrow}</span><h1>{page.title}</h1><p>{page.intro}</p></header><section className="footer-info__content"><div className="footer-info__sections">{page.sections.map(([title, text]) => <article className="footer-info__section" key={title}><h2>{title}</h2><p>{text}</p></article>)}</div><div className="footer-info__actions"><Link className="footer-info__button" to={page.action[0]}>{page.action[1]}<ArrowRight size={16} /></Link>{page.secondaryAction && <Link className="footer-info__button footer-info__button--secondary" to={page.secondaryAction[0]}>{page.secondaryAction[1]}<ArrowRight size={16} /></Link>}</div></section></main>;
+  return <main className="footer-info"><header className="footer-info__hero"><span><Icon size={16} /> {page.eyebrow}</span><h1>{page.title}</h1><p>{page.intro}</p></header><section className="footer-info__content"><div className="footer-info__sections">{page.sections.map(([title, text]) => <article className="footer-info__section" key={title}><h2>{title}</h2><p>{text}</p></article>)}</div></section></main>;
 }
