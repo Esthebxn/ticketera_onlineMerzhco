@@ -184,7 +184,7 @@ export default function CheckoutPage() {
       const gatewayOrder = needsGatewayOrder ? await apiRequest('/api/orders/' + created.id + '/culqi-order', {
         method: 'POST',
         body: JSON.stringify({ buyer, method }),
-      });
+      }) : null;
       await loadCulqi();
       const paymentMethods = Object.fromEntries(['tarjeta', 'yape', 'billetera', 'bancaMovil', 'agente', 'cuotealo'].map((key) => [key, methods.find((item) => item.id === method)?.culqi.includes(key) || false]));
       const instance = new window.CulqiCheckout(config.publicKey, {
