@@ -120,13 +120,13 @@ export default function CheckoutPage() {
     try {
       setBusy(true);
       let deviceId;
+      await loadCulqi3DS();
+      threeDS = window.Culqi3DS;
+      threeDS.publicKey = config.publicKey;
       if (method === 'tarjeta') {
-        await loadCulqi3DS();
-        threeDS = window.Culqi3DS;
-        threeDS.publicKey = config.publicKey;
         threeDS.settings = { charge: { totalAmount: Math.round(Number(created.total) * 100), returnUrl: window.location.href, currency: 'PEN' }, card: { email: user.email } };
-        deviceId = await threeDS.generateDevice();
-      } else deviceId = window.crypto.randomUUID();
+      }
+      deviceId = await threeDS.generateDevice();
       if (!deviceId) throw new Error('No se pudo iniciar la verificación de seguridad.');
       const charge = (authentication3DS) => apiRequest('/api/orders/' + created.id + '/culqi-charge', {
         method: 'POST',
