@@ -1,6 +1,7 @@
 /* Proporción de los afiches panorámicos de la portada. */
 :root {
   --slider-ratio: 1700 / 492;
+  --slider-phone-ratio: 9 / 4;
 }
 
 .slider-artwork {

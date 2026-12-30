@@ -7,7 +7,7 @@ export function homeEventCard(event, card = event.homeCard) {
   if (!card) return event;
   return {
     ...event, title: card.title, date: card.date, time: card.time, category: card.category,
-    location: card.description, price: card.price, currency: 'PEN', image: card.image,
+    location: card.description, price: event.ticketZones?.length ? event.price : card.price, currency: 'PEN', image: card.image,
     customImage: Boolean(card.image && card.image !== event.image),
   };
 }

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci && npm ci --prefix backend && npm ci --prefix dashboard",
+  "buildCommand": "npm run build:vercel",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/handler.js": {
+      "maxDuration": 30,
+      "excludeFiles": "{backend/uploads/**,backend/.env*,.env*,.vercel/**,recursos.local/**}"
+    }
+  },
+  "headers": [
+    { "source": "/auth/:provider/callback", "headers": [
+      { "key": "Referrer-Policy", "value": "no-referrer" },
+      { "key": "Cache-Control", "value": "no-store" }
+    ] }
+  ],
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/handler" },
+    { "source": "/uploads/:file", "destination": "/api/handler" },
+    { "source": "/panel-anuncios/:path*", "destination": "/panel-anuncios/index.html" },
+    { "source": "/:path*", "destination": "/index.html" }
+  ]
+}

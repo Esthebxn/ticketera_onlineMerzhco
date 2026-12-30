@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  CalendarDays, Tags, Images, Plus, Pencil, Check, Menu, LogOut, PanelLeft, ChevronRight,
+  CalendarDays, Tags, Images, Plus, Pencil, Check, Menu, LogOut, PanelLeft,
   ArrowRight, Upload, X, Search, RefreshCw, LayoutGrid, Trophy, Files,
   ArrowLeft, ArrowUpRight, Mail,
 } from 'lucide-react';
-import { Brand, Empty, Heading, LocalUploadPicker, Poster, SearchResults, SearchBox, ViewSite } from './AdminUI';
-import { clean, dateLabel, price } from './format';
+import { Brand, Empty, Heading, LocalUploadPicker, Poster, SearchResults, SearchBox, StageMapPreset, TicketZonesEditor } from './AdminUI';
+import { clean, dateLabel, price, startingPrice } from './format';
 import { apiRequest, getPanelToken, localPanelAccess } from './api';
 import { appendListing, cardKey } from '../../shared/categoryLayout';
 import { groupHomeCollections, homeEventCard } from '../../shared/homeCollections';
@@ -30,8 +30,8 @@ const navItems = [
     description: 'Estos eventos solo aparecen en /eventos. Se muestran 10 por página en orden de publicación.' },
   { id: 'contactRequests', label: 'Solicitudes', icon: Mail },
 ];
-const emptyEvent = { title: '', categoryId: '', extraCategoryIds: [], date: '', time: '', location: '', price: '', image: '', seatMap: '' };
-const emptyMatch = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '', image: '' };
+const emptyEvent = { title: '', categoryId: '', extraCategoryIds: [], date: '', time: '', location: '', price: '', image: '', seatMap: '', ticketZones: [] };
+const emptyMatch = { homeTeam: '', awayTeam: '', date: '', time: '', stadium: '', city: '', price: '', image: '', seatMap: '', ticketZones: [] };
 const allCategories = { slug: 'todas', name: 'Todas las categorías' };
 
 function categoryListings(event, categories) {
@@ -116,9 +116,11 @@ function Dashboard({ user }) {
     ? [allCategories, ...categories].find((item) => item.slug === params.get('categoria')) : null;
   const [uploadedImages, setUploadedImages] = useState([]);
   const [imageLimitMB, setImageLimitMB] = useState(defaultAdminImageMB);
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(null);
   const searchInput = useRef(null);
   const editor = params.get('editor');
+  const canSearch = !editor && section !== 'contactRequests';
+  const searchTerm = canSearch ? query?.trim() : '';
   const editingMatch = (section === 'collections' || selectedCategory) && editor?.startsWith('partido-');
   const newEvent = isHomeCollection ? emptyEvent : selectedCategory ? { ...emptyEvent, categoryId: selectedCategory.id || '' }
     : { ...emptyEvent, [activeNav.field]: true };
@@ -133,7 +135,7 @@ function Dashboard({ user }) {
       next.editor = item.type === 'football' ? 'partido-' + id : id;
     }
     setParams(next, { replace: !item });
-    setQuery('');
+    setQuery(null);
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
   const [notice, setNotice] = useState(null);
@@ -152,7 +154,7 @@ function Dashboard({ user }) {
   };
   const setSection = (id) => {
     setSidebarOpen(false);
-    setQuery('');
+    setQuery(null);
     setParams({ seccion: id });
     window.scrollTo({ top: 0, behavior: 'instant' });
   };
@@ -179,16 +181,23 @@ function Dashboard({ user }) {
     };
   }, [sidebarOpen]);
 
+  const openSearch = useCallback(() => {
+    setSidebarOpen(false);
+    setQuery((current) => current ?? '');
+    searchInput.current?.focus();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, []);
   useEffect(() => {
+    if (!canSearch) return;
     const focusSearch = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !editor) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        searchInput.current?.focus();
+        openSearch();
       }
     };
     document.addEventListener('keydown', focusSearch);
     return () => document.removeEventListener('keydown', focusSearch);
-  }, [editor]);
+  }, [canSearch, openSearch]);
 
   useEffect(() => {
     if (notice) window.scrollTo({ top: 0, behavior: 'instant' });
@@ -248,7 +257,7 @@ function Dashboard({ user }) {
   };
   const saveEvent = async (record) => {
     const path = isEventsPage ? '/api/admin/page-events' : editingMatch ? '/api/football' : '/api/events';
-    const payload = { ...record, price: Number(record.price), currency: record.currency === 'S/' ? 'PEN' : record.currency || 'PEN' };
+    const payload = { ...record, price: Number(startingPrice(record)), currency: record.currency === 'S/' ? 'PEN' : record.currency || 'PEN' };
     if (selectedCategory && !record.id) payload.publishCategory = selectedCategory.slug;
     const result = await apiRequest(record.id ? path + '/' + record.id : path, {
       method: record.id ? 'PUT' : 'POST', body: JSON.stringify(payload),
@@ -327,6 +336,18 @@ function Dashboard({ user }) {
       <nav aria-label="Secciones del panel" id="admin-navigation">
         {navItems.map(renderNavItem)}
       </nav>
+      <div className="admin-sidebar__tools">
+        {canSearch && <button type="button" className="admin-icon" aria-label="Buscar en el panel"
+          title="Buscar en el panel (Ctrl K)" onClick={openSearch}><Search size={18} /></button>}
+        <button type="button" title="Actualizar datos" className="admin-icon admin-refresh" aria-label="Actualizar datos"
+          onClick={refreshPanel} disabled={refreshing || loading}><RefreshCw size={17} /></button>
+        <a className="admin-icon" title="Ver sitio" aria-label="Ver sitio" target="_blank" rel="noreferrer"
+          href={publicSiteUrl + (selectedCategory
+            ? (selectedCategory.slug === 'futbol' ? '/futbol' : '/categoria/' + encodeURIComponent(selectedCategory.slug))
+            : isEventsPage ? '/eventos' : section === 'contactRequests' ? '/contacto' : '')}><ArrowUpRight size={19} /></a>
+        <button type="button" className="admin-icon admin-collapse" onClick={() => setCollapsed(!collapsed)}
+          title={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed}><PanelLeft size={19} /></button>
+      </div>
       <div className="admin-profile">
         <span className="admin-avatar">{user.name?.[0]?.toUpperCase() || 'A'}</span>
         <div><strong title={user.name}>{user.name || 'Administrador'}</strong><small>Administrador</small></div>
@@ -334,24 +355,8 @@ function Dashboard({ user }) {
       </div>
     </aside>
     <main className="admin-main">
-      <header className="admin-topbar">
-        <button type="button" className="admin-icon admin-mobile-menu" ref={menuRef} onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Menú del panel" aria-expanded={sidebarOpen} aria-controls="admin-navigation"><Menu size={21} /></button>
-        <button type="button" className="admin-icon admin-collapse" onClick={() => setCollapsed(!collapsed)}
-          title={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-label={collapsed ? 'Expandir menú' : 'Contraer menú'} aria-expanded={!collapsed}><PanelLeft size={19} /></button>
-        <div className="admin-breadcrumb"><span>Panel</span><ChevronRight size={14} /><strong>{activeNav.label}</strong></div>
-        {!editor && section !== 'contactRequests' && <label className="admin-search admin-global-search">
-          <Search size={17} />
-          <input ref={searchInput} type="search" aria-label="Buscar en el panel" placeholder="Buscar en el panel"
-            value={query} onChange={(e) => setQuery(e.target.value)} />
-          {!query && <kbd>Ctrl K</kbd>}
-        </label>}
-        <button type="button" title="Actualizar datos" className="admin-icon admin-refresh" aria-label="Actualizar datos"
-          onClick={refreshPanel} disabled={refreshing || loading}><RefreshCw size={17} /></button>
-        <ViewSite href={publicSiteUrl + (selectedCategory
-          ? (selectedCategory.slug === 'futbol' ? '/futbol' : '/categoria/' + encodeURIComponent(selectedCategory.slug))
-          : isEventsPage ? '/eventos' : section === 'contactRequests' ? '/contacto' : '')} />
-      </header>
       <div className="admin-content">
+        <button type="button" className="admin-icon admin-mobile-menu" ref={menuRef} onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Menú del panel" aria-expanded={sidebarOpen} aria-controls="admin-navigation"><Menu size={21} /></button>
         {notice && <div className={`admin-notice admin-notice--${notice.kind}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
           {notice.kind === 'success' && <Check size={17} aria-hidden="true" />}<span>{notice.message}</span>
           <button type="button" aria-label="Cerrar aviso" onClick={() => setNotice(null)}><X size={15} /></button>
@@ -368,11 +373,17 @@ function Dashboard({ user }) {
             : <EventEditor key={section + editor} initial={form} pageEvent={isEventsPage} categories={categories} images={uploadedImages} onClose={() => setForm(null)}
                 onSave={saveEvent} onUpload={uploadImage} section={activeNav} fromCategory={selectedCategory} />
         ) : <>
-          {query.trim() && <SearchResults query={query.trim()} items={navItems}
+          {canSearch && query !== null && <div className="admin-search admin-global-search">
+            <Search size={17} />
+            <input ref={searchInput} autoFocus type="search" aria-label="Buscar en el panel" placeholder="Buscar en el panel"
+              value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setQuery(null); }} />
+            {!searchTerm && <button type="button" className="admin-icon" aria-label="Cerrar búsqueda" onClick={() => setQuery(null)}><X size={16} /></button>}
+          </div>}
+          {searchTerm && <SearchResults query={searchTerm} items={navItems}
             events={isHomeCollection ? sectionEvents.map((item) => homeEventCard(item)) : sectionEvents}
             categories={isEventsPage || isHomeCollection ? [] : categories}
-            onNavigate={setSection} onEdit={setForm} onCategory={selectCategory} close={() => setQuery('')} />}
-          <div className="admin-section" hidden={Boolean(query.trim())}>
+            onNavigate={setSection} onEdit={setForm} onCategory={selectCategory} close={() => setQuery(null)} />}
+          <div className="admin-section" hidden={Boolean(searchTerm)}>
             {section === 'contactRequests' ? <ContactRequestsPanel requests={contactRequests} />
               : isHomeCollection ? <HomeCardsPanel events={sectionEvents} onEdit={setForm} /> : section === 'categories'
               ? <CategoriesPanel key={selectedCategory?.slug} items={categories} pages={categoryPages} selected={selectedCategory}
@@ -450,21 +461,22 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
       <p aria-live="polite">Categorías seleccionadas <strong>{listings.map((item) => item.name).join(', ')}</strong>.</p>
     </fieldset>}
     <div className="admin-form-row"><label>Hora<input type="time" value={event.time || ''} onChange={(e)=>change('time',e.target.value)}/></label>
-    <label>Precio desde<input type="number" min="0" step="0.01" value={event.price} onChange={(e)=>change('price',e.target.value)}/></label></div>
+    <label>Precio desde<input type="number" required min="0" step="0.01" readOnly={Boolean(event.ticketZones?.length)} value={startingPrice(event)} onChange={(e)=>change('price',e.target.value)}/></label></div>
     <label>Lugar y ciudad<input required placeholder="Ej. Arena Perú, Lima" value={event.location} onChange={(e)=>change('location',e.target.value)}/></label>
       </section>
       <section className="admin-panel admin-fields">
         <h2>Imágenes</h2>
         {['image', 'seatMap'].map((key) => {
-          const title = key === 'image' ? 'Afiche del evento' : 'Mapa de zonas (opcional)';
+          const title = key === 'image' ? 'Afiche del evento' : 'Croquis del escenario y zonas';
           const slider = key === 'image' && section.id === 'slider';
           return <div className="admin-media-input" key={key}>
             <div className="admin-media-row">
               {!slider && <Poster src={event[key]} alt={title} />}
               <div><h3>{title}</h3>
                 {key === 'image' && <small className="admin-media-help">{slider
-                  ? 'El carrusel ajusta la imagen al ancho y alto disponibles. Usa 1700 × 492 px para conservar las proporciones.'
-                  : 'Se muestra en grande al abrir el evento desde «Comprar» en el inicio.'}</small>}
+                  ? 'El afiche se ajusta al marco de 1700 × 492 px en computadora y de 9:4 en celular. Revisa ambas vistas antes de guardar.'
+                  : 'Si no hay croquis, este afiche se muestra en la ficha de compra.'}</small>}
+                {key === 'seatMap' && <small className="admin-media-help">Se muestra junto a las entradas y se puede ampliar.</small>}
                 <label className="admin-upload"><Upload size={15} /> Subir imagen
                   <input type="file" aria-label={title} disabled={uploading || saving} accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0], key)} />
                 </label>
@@ -477,8 +489,10 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
               <figure><figcaption>Computadora</figcaption><Poster slider src={event.image} alt="Afiche en computadora" /></figure>
               <figure className="admin-slider-preview__phone"><figcaption>Celular</figcaption><Poster slider src={event.image} alt="Afiche en celular" /></figure>
             </div>}
+            {key === 'seatMap' && <StageMapPreset onSelect={(url) => change(key, url)} />}
           </div>;
         })}
+        <TicketZonesEditor value={event.ticketZones} seatMap={event.seatMap} onChange={(zones) => change('ticketZones', zones)} disabled={saving || uploading} />
       </section>
     </div>
     <footer className="admin-editor-actions">
@@ -609,13 +623,13 @@ function MatchEditor({ initial, onSave, onClose, category, images, onUpload }) {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const upload = async (file) => {
+  const upload = async (file, key = 'image') => {
     if (!file) return;
     setUploading(true);
     setError('');
     try {
       const result = await onUpload(file);
-      setDraft((current) => ({ ...current, image: result.url }));
+      setDraft((current) => ({ ...current, [key]: result.url }));
     }
     catch (failure) { setError(failure.message); }
     finally { setUploading(false); }
@@ -639,22 +653,37 @@ function MatchEditor({ initial, onSave, onClose, category, images, onUpload }) {
           ['date', 'Fecha', 'date'], ['time', 'Hora', 'time'], ['price', 'Precio desde (S/)', 'number'],
         ].map(([key, label, type = 'text']) => <label key={key}>{label}
           <input required={key !== 'time'} type={type} min={type === 'number' ? 0 : undefined} step={type === 'number' ? 0.01 : undefined}
-            value={draft[key] ?? ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
+            readOnly={key === 'price' && Boolean(draft.ticketZones?.length)}
+            value={key === 'price' ? startingPrice(draft) : draft[key] ?? ''} onChange={(e) => setDraft({ ...draft, [key]: e.target.value })} />
         </label>)}
         <button className="admin-primary" disabled={saving || uploading}><Check size={16}/> {saving ? 'Guardando…' : initial.id ? 'Guardar cambios' : 'Publicar partido'}</button>
       </div>
       <div className="admin-media-input">
         <div className="admin-media-row">
           <Poster src={draft.image} alt="Afiche del partido" />
-          <div><h3>Afiche del partido</h3><small className="admin-media-help">Se muestra grande al abrir el partido desde «Comprar».</small>
+          <div><h3>Afiche del partido</h3><small className="admin-media-help">Si no hay croquis, este afiche se muestra en la ficha de compra.</small>
             <label className="admin-upload"><Upload size={15} />{uploading ? 'Subiendo…' : 'Subir imagen'}
-              <input type="file" aria-label="Afiche del partido" disabled={uploading || saving} accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
+              <input type="file" aria-label="Afiche del partido" disabled={uploading || saving} accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => { upload(e.target.files?.[0], 'image'); e.target.value = ''; }} />
             </label>
           </div>
           {draft.image && <button type="button" className="admin-icon" aria-label="Quitar afiche del partido" onClick={() => setDraft({ ...draft, image: '' })}><X size={17} /></button>}
         </div>
         <LocalUploadPicker images={images} selected={draft.image} onSelect={(url) => setDraft({ ...draft, image: url })} label="Elegir de la biblioteca" />
       </div>
+      <div className="admin-media-input">
+        <div className="admin-media-row">
+          <Poster src={draft.seatMap} alt="Mapa del escenario y las zonas" />
+          <div><h3>Mapa del escenario y las zonas</h3><small className="admin-media-help">Se muestra antes de elegir la entrada.</small>
+            <label className="admin-upload"><Upload size={15} />{uploading ? 'Subiendo…' : 'Subir mapa'}
+              <input type="file" aria-label="Mapa del escenario y las zonas" disabled={uploading || saving} accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => { upload(e.target.files?.[0], 'seatMap'); e.target.value = ''; }} />
+            </label>
+          </div>
+          {draft.seatMap && <button type="button" className="admin-icon" aria-label="Quitar mapa del partido" onClick={() => setDraft({ ...draft, seatMap: '' })}><X size={17} /></button>}
+        </div>
+        <LocalUploadPicker images={images} selected={draft.seatMap} onSelect={(url) => setDraft({ ...draft, seatMap: url })} label="Elegir mapa de la biblioteca" />
+        <StageMapPreset onSelect={(url) => setDraft({ ...draft, seatMap: url })} />
+      </div>
+      <TicketZonesEditor value={draft.ticketZones} seatMap={draft.seatMap} onChange={(zones) => setDraft({ ...draft, ticketZones: zones })} disabled={saving || uploading} />
       {error && <p role="alert" className="admin-login-error">{error}</p>}
     </div>
   </form>;

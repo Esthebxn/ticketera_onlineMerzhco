@@ -79,6 +79,12 @@
   flex: 1;
 }
 
+.mobile-menu__account {
+  padding: 8px 24px 14px;
+  color: var(--primary-dark);
+  overflow-wrap: anywhere;
+}
+
 .mobile-menu__link {
   display: block;
   padding: 18px 24px;

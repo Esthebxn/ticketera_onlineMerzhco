@@ -55,7 +55,11 @@ export const buyers = [
     ['gratis', '¿Cómo identifico un evento gratuito?', 'Revisa el precio publicado en la ficha del evento.', 'Si el monto es cero, consulta si la organización exige registro o una entrada para controlar el aforo.', events],
   ]),
   topic('entradas', 'Entradas', contact, [
-    ['mis-entradas', '¿Dónde encuentro mis entradas?', 'Consulta la referencia que recibiste al registrar el pedido.', 'Al finalizar aparece una referencia que comienza con ME. Si tu pago ya se confirmó y aún no tienes el boleto, indica esa referencia, el correo de tu cuenta y el evento al equipo de atención.'],
+    ['mis-entradas', '¿Dónde encuentro mis entradas?', 'Abre «Mis entradas» en el menú de tu cuenta para ver las compras pagadas.', [
+      'Inicia sesión con el correo que usaste al comprar. Pulsa tu nombre y elige «Mis entradas».',
+      'Si el evento no aparece, revisa el estado del pedido en «Historial de compras». Los pedidos pendientes se mostrarán en «Mis entradas» cuando se confirme el pago.',
+      'Guarda el número de pedido que empieza por ME. Si ya pagaste y aún no recibes el boleto, indica ese número, el correo de tu cuenta y el evento al equipo de atención.',
+    ]],
     ['correo-equivocado', '¿Qué hago si me equivoqué de correo?', 'Solicita una revisión de los datos asociados a tu pedido.', 'Prepara el número ME, el nombre del evento y la dirección correcta. El equipo podrá verificar tu identidad y orientarte sobre el cambio.'],
     ['buscar', '¿Cómo encuentro un evento?', 'Escribe el nombre, la categoría o la ciudad en el buscador de inicio.', 'Prueba con una palabra del título y selecciona «Todas las fechas» para ampliar los resultados.', ['/', 'Ir al inicio']],
     ['cuenta', '¿Necesito una cuenta para comprar?', 'Puedes explorar eventos y preparar el carrito sin registrarte.', 'Para completar el pedido, inicia sesión. Si aún no tienes una cuenta, usa el botón «Registrar» y vuelve al carrito.', ['/registro', 'Registrar mi cuenta']],

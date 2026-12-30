@@ -17,6 +17,7 @@ const poster = { image: '/uploads/test.jpg', alt: 'Fiesta Milenio', format: 'squ
 const search = { details: {}, posters: [{ slug: 'jazz', category: 'Jazz', position: 20, poster }] };
 const catalog = { events, matches, search };
 const responses = {
+  '/api/auth/social/providers': { google: true, facebook: false },
   '/api/search-catalog': catalog, '/api/categories': { categories: [] }, '/api/football': { matches },
   '/api/settings': { content: {} }, '/api/banners': { banners: {} },
   '/api/category-pages/jazz': {
@@ -35,7 +36,8 @@ before(async () => {
   Object.assign(globalThis, {
     window, document, FormData: window.FormData, IS_REACT_ACT_ENVIRONMENT: true,
     ResizeObserver: class { observe() {} disconnect() {} },
-    fetch: async (path) => {
+    fetch: async (path, options) => {
+      if (typeof responses[path] === 'function') return responses[path](options);
       if (path.startsWith('/api/events/')) return Response.json({ event: events[Number(path.split('/').at(-1)) - 1] });
       return Response.json(responses[path] ?? {}, { status: responses[path] ? 200 : 404 });
     },
@@ -83,8 +85,12 @@ const type = async (value) => {
 
 test('el registro y el inicio de sesión mantienen la barra superior sin montar el pie de página', async () => {
   const checkAuth = (registering) => {
-    assert.ok(find('.navbar'));
+    assert.equal(find('.navbar__logo').textContent, 'Merz');
+    assert.equal(find('.mobile-menu__logo').textContent, 'Merz');
     assert.ok(find('main.auth-page form'));
+    const google = find('button.auth-provider');
+    assert.equal(google.disabled, false);
+    assert.equal(google.textContent, 'Continuar con Google');
     const back = find('main.auth-page > a.auth-home:first-child');
     assert.equal(back.getAttribute('href'), '/');
     assert.equal(back.textContent, 'Volver al inicio');
@@ -109,8 +115,12 @@ test('el registro y el inicio de sesión mantienen la barra superior sin montar 
   assert.equal(location.pathname, '/');
   assert.ok(find('.home'));
   await click('.navbar__cta');
-  await click('.auth-terms a');
-  assert.ok(find('footer'));
+  await click('button.auth-provider');
+  assert.equal(document.activeElement, find('.auth-terms input'));
+  assert.match(find('.auth-social [role=alert]').textContent, /Acepta los términos/);
+  assert.deepEqual([...document.querySelectorAll('.auth-terms a')].map((link) => [link.pathname, link.target]),
+    [['/terminos', '_blank'], ['/privacidad', '_blank']]);
+  assert.equal(location.pathname, '/registro');
 });
 
 test('la portada separa catálogo y colecciones sin añadir paginación a las filas', async () => {
@@ -370,6 +380,214 @@ test('elegir una fecha usa su mapa y precio y abre el checkout con esa entrada',
   assert.match(find('.checkout-login').textContent, /Solo las personas registradas/);
 });
 
+test('dos zonas del mismo evento se distinguen en el resumen y se ajustan por separado', async () => {
+  const original = events[0];
+  const seatMap = '/maps/complejo-santa-rosa-2027.webp';
+  const ticketZones = [{ name: 'VIP', price: 75.5 }, { name: 'General', price: 35 }];
+  events[0] = { ...original, price: 35, seatMap, ticketZones };
+  window.localStorage.setItem('merz-event-cart', JSON.stringify([
+    { ...events[0], type: 'event', ticketZone: 'VIP', price: 75.5, quantity: 1 },
+  ]));
+  try {
+    await open('/evento-destacado/1');
+    assert.equal(find('.featured-expand').getAttribute('href'), seatMap);
+    await click('.featured-purchase-zone input[value="General"]');
+    await click('.featured-purchase-card__button');
+    assert.equal(location.pathname, '/checkout');
+    assert.match(find('.checkout-summary__items').textContent, /VIP.*General/);
+    assert.match(find('.checkout-summary__total').textContent, /110\.50/);
+    await click('.checkout-summary a');
+    assert.equal(document.querySelectorAll('.cart-item').length, 2);
+    await click('.cart-item:last-child .cart-quantity button:last-child');
+    assert.deepEqual(JSON.parse(window.localStorage.getItem('merz-event-cart')).map(({ ticketZone, price, quantity }) =>
+      [ticketZone, price, quantity]), [['VIP', 75.5, 1], ['General', 35, 2]]);
+    await click('.cart-item:nth-child(2) .cart-remove');
+    assert.equal(document.querySelectorAll('.cart-item').length, 1);
+    assert.match(find('.cart-item').textContent, /General/);
+  } finally {
+    events[0] = original;
+    window.localStorage.removeItem('merz-event-cart');
+  }
+});
+
+test('si fallan tanto el croquis como el afiche, sigue disponible la entrada general', async () => {
+  const original = events[0];
+  events[0] = { ...original, seatMap: '/uploads/mapa.png', image: '/uploads/afiche.png' };
+  try {
+    await open('/evento/1');
+    for (const src of [events[0].seatMap, events[0].image]) {
+      const image = find('.featured-event-details__art');
+      assert.equal(image.getAttribute('src'), src);
+      await act(async () => image.dispatchEvent(new window.Event('error')));
+    }
+    assert.equal(document.querySelector('.featured-event-details__art'), null);
+    assert.match(find('.featured-purchase-zone').textContent, /Entrada general/);
+    assert.equal(find('.featured-purchase-card__button').disabled, false);
+  } finally { events[0] = original; }
+});
+
+test('la barra y el menú móvil muestran la cuenta registrada hasta que se cierre la sesión', async () => {
+  window.localStorage.setItem('merz-auth-token', 'token-usuario');
+  window.localStorage.setItem('merz-user', JSON.stringify({ name: 'Ana Pérez' }));
+  try {
+    await open();
+    assert.equal(find('.navbar__account bdi').textContent, 'Ana');
+    assert.equal(find('.navbar__account').title, 'Ana Pérez');
+    assert.equal(find('.mobile-menu__account').textContent, 'Ana Pérez');
+    assert.equal(document.querySelector('a[href="/registro"]'), null);
+    await click('.navbar__account');
+    assert.deepEqual([...document.querySelectorAll('.navbar__dropdown a')].map(({ pathname }) => pathname),
+      ['/cuenta', '/favoritos', '/historial-compras', '/abonados', '/ajustes-cuenta']);
+    assert.ok(find('.navbar__logout'));
+    await act(async () => document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' })));
+    assert.equal(find('.navbar__account').getAttribute('aria-expanded'), 'false');
+    assert.equal(document.activeElement, find('.navbar__account'));
+    window.localStorage.removeItem('merz-auth-token');
+    await act(async () => window.dispatchEvent(new window.StorageEvent('storage', { key: 'merz-auth-token' })));
+    assert.equal(document.querySelector('.navbar__account, .mobile-menu__account'), null);
+    assert.ok(find('.navbar__cta'));
+  } finally {
+    window.localStorage.removeItem('merz-auth-token');
+    window.localStorage.removeItem('merz-user');
+  }
+});
+
+test('el menú de la cuenta separa las entradas pagadas, los pedidos y los favoritos', async () => {
+  const user = { name: 'Ana Ruiz', email: 'ana@example.com' };
+  window.localStorage.setItem('merz-auth-token', 'token-usuario');
+  window.localStorage.setItem('merz-favorite-event:1', '1');
+  responses['/api/auth/me'] = { user };
+  const order = { createdAt: '2026-12-28', currency: 'PEN', total: 50 };
+  responses['/api/auth/me/orders'] = { orders: [
+    { ...order, id: 1, status: 'paid', items: [{ lineId: 1, itemType: 'event', title: 'Rock en Lima', quantity: 2 }] },
+    { ...order, id: 2, status: 'pending', items: [{ lineId: 2, itemType: 'football', title: 'Partido', quantity: 1 }] },
+    { ...order, id: 3, status: 'paid', items: [{ lineId: 3, itemType: 'publication_fee', title: 'Comisión', quantity: 1 }] },
+  ] };
+  const visit = async (path) => {
+    await click('.navbar__account');
+    await click('.navbar__dropdown a[href="' + path + '"]');
+    assert.equal(document.querySelector('.navbar__dropdown'), null);
+    return find('.account-page').textContent;
+  };
+  try {
+    await open();
+    assert.match(await visit('/cuenta'), /Rock en Lima/);
+    assert.equal(document.querySelectorAll('.account-order').length, 1);
+    assert.match(await visit('/historial-compras'), /Pendiente de pago/);
+    assert.equal(document.querySelectorAll('.account-order').length, 3);
+    assert.match(await visit('/favoritos'), /Música 1/);
+    await click('.account-row button');
+    assert.equal(window.localStorage.getItem('merz-favorite-event:1'), null);
+    assert.match(await visit('/abonados'), /abonos/);
+    await visit('/ajustes-cuenta');
+    assert.equal(find('.account-settings input').value, user.name);
+  } finally {
+    window.localStorage.removeItem('merz-auth-token');
+    window.localStorage.removeItem('merz-favorite-event:1');
+    delete responses['/api/auth/me'];
+    delete responses['/api/auth/me/orders'];
+  }
+});
+
+function accountSession(t, user = { id: 7, name: 'Ana Ruiz', email: 'ana@example.com', role: 'user' }) {
+  window.localStorage.setItem('merz-auth-token', 'cuenta-7');
+  window.localStorage.setItem('merz-user', JSON.stringify(user));
+  responses['/api/auth/me'] = { user };
+  t.after(() => {
+    for (const key of ['merz-auth-token', 'merz-user']) window.localStorage.removeItem(key);
+    for (const key of ['merz-return-to', 'merz-last-checkout-order']) window.sessionStorage.removeItem(key);
+    delete responses['/api/auth/me'];
+    delete responses['/api/auth/me/orders'];
+  });
+  return user;
+}
+
+test('Favoritos abre la portada, los partidos y los eventos independientes y permite volver', async (t) => {
+  accountSession(t);
+  const keys = ['event:97', 'event:60', 'football:1', 'event:999'];
+  for (const key of keys) window.localStorage.setItem('merz-favorite-' + key, '1');
+  catalog.homeCards = [{ ...events[0], id: 97, homeOnly: true, title: 'Solo en portada' }];
+  responses['/api/page-events/60'] = { event: { ...events[0], id: 60, title: 'Solo en Eventos' } };
+  t.after(() => {
+    for (const key of keys) window.localStorage.removeItem('merz-favorite-' + key);
+    delete catalog.homeCards;
+    delete responses['/api/page-events/60'];
+  });
+  await open('/favoritos');
+  assert.match(find('.account-row a[href="/evento/97"]').textContent, /Solo en portada/);
+  assert.match(find('.account-row a[href="/partido/1"]').textContent, /Leones vs Tigres/);
+  assert.match(find('.account-page').textContent, /Evento no disponible/);
+  await click('.account-row a[href="/eventos/60"]');
+  assert.match(find('.featured-event-back').textContent, /Volver a favoritos/);
+  await click('.featured-event-back');
+  assert.equal(location.pathname, '/favoritos');
+  await click('.account-row button[aria-label$="Evento no disponible"]');
+  assert.equal(window.localStorage.getItem('merz-favorite-event:999'), null);
+});
+
+test('al vencer la sesión se limpia la cuenta y se conserva la sección para volver al ingresar', async (t) => {
+  accountSession(t);
+  responses['/api/auth/me/orders'] = () => Response.json({ error: 'Sesión vencida' }, { status: 401 });
+  await open('/historial-compras');
+  assert.equal(location.pathname, '/iniciar-sesion');
+  assert.equal(window.sessionStorage.getItem('merz-return-to'), '/historial-compras');
+  assert.equal(window.localStorage.getItem('merz-auth-token'), null);
+  assert.equal(window.localStorage.getItem('merz-user'), null);
+  assert.equal(document.querySelector('.navbar__account, .account-page'), null);
+});
+
+test('el enlace directo a la cuenta requiere iniciar sesión y recuerda el destino', async (t) => {
+  t.after(() => window.sessionStorage.removeItem('merz-return-to'));
+  await open('/cuenta');
+  assert.equal(location.pathname, '/iniciar-sesion');
+  assert.equal(window.sessionStorage.getItem('merz-return-to'), '/cuenta');
+});
+
+test('el menú móvil permite editar el nombre y cerrar sesión sin conservar el último pedido', async (t) => {
+  const user = accountSession(t);
+  responses['/api/auth/me'] = ({ method, body, headers }) => {
+    if (method !== 'PATCH') return Response.json({ user });
+    assert.equal(headers.get('Authorization'), 'Bearer cuenta-7');
+    assert.deepEqual(JSON.parse(body), { name: 'Jazmín  López' });
+    return Response.json({ name: 'Jazmín López' });
+  };
+  await open();
+  await click('.navbar__hamburger');
+  await click('.mobile-menu__link[href="/ajustes-cuenta"]');
+  assert.equal(location.pathname, '/ajustes-cuenta');
+  const name = find('.account-settings input');
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(name, 'Jazmín  López');
+    name.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  await click('.account-settings button');
+  assert.equal(find('.navbar__account bdi').textContent, 'Jazmín');
+  assert.equal(find('.mobile-menu__account').textContent, 'Jazmín López');
+  assert.deepEqual(JSON.parse(window.localStorage.getItem('merz-user')), { ...user, name: 'Jazmín López' });
+  window.sessionStorage.setItem('merz-last-checkout-order', '{"order":{"id":23}}');
+  await click('.navbar__hamburger');
+  await click('button.mobile-menu__link');
+  assert.equal(location.pathname, '/');
+  assert.equal(window.sessionStorage.getItem('merz-last-checkout-order'), null);
+  assert.equal(window.sessionStorage.getItem('merz-return-to'), null);
+  assert.ok(find('.navbar__login'));
+});
+
+test('el historial se actualiza al cambiar de cuenta en otra pestaña', async (t) => {
+  accountSession(t);
+  responses['/api/auth/me/orders'] = { orders: [{ id: 18, status: 'paid', total: 12, createdAt: '2026-12-28', items: [] }] };
+  await open('/historial-compras');
+  assert.match(find('.account-page').textContent, /ME-18/);
+  responses['/api/auth/me'] = { user: { name: 'Pedro Torres' } };
+  responses['/api/auth/me/orders'] = { orders: [] };
+  window.localStorage.setItem('merz-auth-token', 'cuenta-8');
+  await act(async () => window.dispatchEvent(new window.StorageEvent('storage', { key: 'merz-auth-token' })));
+  assert.equal(location.pathname, '/historial-compras');
+  assert.equal(find('.navbar__account bdi').textContent, 'Pedro');
+  assert.match(find('.account-page').textContent, /Todavía no/);
+  assert.equal(document.querySelector('.account-order'), null);
+});
+
 test('una cuenta registrada recorre entradas, adicionales y medios de pago', async () => {
   window.localStorage.setItem('merz-event-cart', JSON.stringify([{ ...events[0], type: 'event', currency: 'PEN', quantity: 1 }]));
   window.localStorage.setItem('merz-auth-token', 'sesion-de-prueba');
@@ -377,6 +595,8 @@ test('una cuenta registrada recorre entradas, adicionales y medios de pago', asy
   responses['/api/payments/culqi/config'] = { enabled: false, publicKey: null };
   try {
     await open('/checkout');
+    assert.equal(find('.navbar__account bdi').textContent, 'Ana');
+    assert.equal(find('.navbar__account').title, 'Ana Ruiz');
     assert.equal(find('.checkout-fields input[autocomplete="given-name"]').value, 'Ana');
     const phone = find('.checkout-fields input[autocomplete="tel"]');
     await act(async () => {

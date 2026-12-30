@@ -59,7 +59,9 @@ const pages = {
       [
         'Datos de cuenta',
         [
-          'Al registrarte en la plataforma se solicitan tu nombre, correo electrónico y una contraseña. La contraseña se almacena protegida mediante un algoritmo de cifrado (hash) y nunca en texto plano.',
+          'Si te registras con correo, guardamos tu nombre, correo y una versión protegida de tu contraseña.',
+          'Si eliges Google o Facebook, recibimos tu nombre, correo y el identificador de tu cuenta en ese servicio. Los usamos para crear tu cuenta e identificarte cuando vuelvas. Merz no recibe tu contraseña de Google o Facebook ni guarda los permisos de acceso del proveedor.',
+          'Para solicitar la eliminación de tu cuenta y de los datos recibidos de Google o Facebook, entra en la sección Contacto, escribe «Eliminar mi cuenta» en el asunto e indica qué método usaste para registrarte. No envíes contraseñas ni códigos de acceso.',
         ],
       ],
       [

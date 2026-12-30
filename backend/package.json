@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node --watch src/server.js",
     "start": "node src/server.js",
+    "migrate:social": "node src/migrate-social.js",
     "seed:admin": "node src/seed-admin.js",
     "seed:demo": "node src/seed-demo.js",
     "test:catalog": "node --test test/eventCatalog.test.js test/categoryLayout.test.js test/categoryPublication.test.js test/searchCatalog.test.js",
@@ -21,6 +22,7 @@
     "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.2",
-    "mysql2": "^3.14.5"
+    "mysql2": "^3.14.5",
+    "pg": "^8.23.1"
   }
 }

@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import SliderArtwork from '../../shared/SliderArtwork';
 import { clean } from './format';
-import { ArrowUpRight, CalendarDays, ChevronRight, CircleAlert, Image, Search, Tags, Ticket, X } from 'lucide-react';
+import { maxTicketZones, santaRosaMap, zoneColor } from '../../shared/ticketZones';
+import SliderArtwork from '../../shared/SliderArtwork';
+import { ArrowUpRight, CalendarDays, ChevronRight, CircleAlert, Image, Plus, Search, Tags, Ticket, X } from 'lucide-react';
 
 export function Brand() {
   return <span className="admin-brand"><span><Ticket size={24} strokeWidth={2.3} /></span>Merz Publicidad</span>;
@@ -35,6 +36,37 @@ export function LocalUploadPicker({ images, selected, onSelect, label }) {
         })}
       </div>}
   </details>;
+}
+
+export function TicketZonesEditor({ value = [], seatMap, onChange, disabled = false }) {
+  const zones = Array.isArray(value) ? value : [];
+  const update = (index, field, next) => onChange(zones.map((zone, i) => i === index ? { ...zone, [field]: next } : zone));
+  return <fieldset className="admin-ticket-zones" disabled={disabled}>
+    <legend>Entradas por zona</legend>
+    {seatMap && <Poster src={seatMap} alt="Vista previa del croquis" />}
+    <p>Agrega hasta {maxTicketZones} zonas con nombres distintos. La tarjeta mostrará el precio más bajo. Si no agregas zonas, se venderá una entrada general.</p>
+    {seatMap === santaRosaMap && !zones.length && <button className="admin-text-button" type="button"
+      onClick={() => onChange([{ name: 'Zona VIP', price: '' }, { name: 'Zona General', price: '' }])}>
+      Usar las zonas VIP y General del croquis
+    </button>}
+    {zones.map((zone, index) => <div className="admin-ticket-zone" key={index}>
+      <label>Zona o tipo de entrada<input maxLength={100} required value={zone.name || ''} style={{ '--zone-color': zoneColor(seatMap, zone.name) }}
+        onChange={(event) => update(index, 'name', event.target.value)} placeholder="Ej. VIP" /></label>
+      <label>Precio (S/)<input type="number" min="0" max="99999999.99" step="0.01" required value={zone.price ?? ''}
+        onChange={(event) => update(index, 'price', event.target.value)} /></label>
+      <button type="button" className="admin-icon" aria-label={'Quitar zona ' + (zone.name || index + 1)}
+        onClick={() => onChange(zones.filter((_, i) => i !== index))}><X size={16} /></button>
+    </div>)}
+    <button type="button" className="admin-secondary" disabled={zones.length >= maxTicketZones} onClick={() => onChange([...zones, { name: '', price: '' }])}>
+      <Plus size={15} /> Agregar zona
+    </button>
+  </fieldset>;
+}
+
+export function StageMapPreset({ onSelect }) {
+  return <button type="button" className="admin-text-button" onClick={() => onSelect(santaRosaMap)}>
+    Usar croquis del Complejo Santa Rosa 2027
+  </button>;
 }
 
 export function Empty({ children, icon: Icon = CalendarDays }) {

@@ -9,8 +9,8 @@ export default defineConfig({
     strictPort: false,
     proxy: {
       '/panel-anuncios': { target: 'http://localhost:5175', changeOrigin: true, ws: true },
-      '/api': { target: 'http://localhost:4000', changeOrigin: true },
-      '/uploads': { target: 'http://localhost:4000', changeOrigin: true },
+      '/api': { target: 'http://127.0.0.1:4000', changeOrigin: true },
+      '/uploads': { target: 'http://127.0.0.1:4000', changeOrigin: true },
     },
   },
 })

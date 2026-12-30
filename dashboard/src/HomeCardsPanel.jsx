@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { ArrowLeft, CalendarDays, Check, Pencil, Plus, Upload } from 'lucide-react';
-import { Empty, Heading, LocalUploadPicker, Poster } from './AdminUI';
-import { price } from './format';
+import { ArrowLeft, CalendarDays, Check, Pencil, Plus, Upload, X } from 'lucide-react';
+import { Empty, Heading, LocalUploadPicker, Poster, StageMapPreset, TicketZonesEditor } from './AdminUI';
+import { price, startingPrice } from './format';
 import { formatEventSchedule } from '../../shared/eventSchedule';
 import { homeEventCard } from '../../shared/homeCollections';
 import CollectionArtwork from '../../shared/CollectionArtwork';
@@ -47,20 +47,23 @@ export function HomeCardEditor({ event, images, onSave, onUpload, onClose }) {
   const [card, setCard] = useState(() => {
     const item = homeEventCard(event);
     return {
-      title: item.title, category: item.category || '', description: item.location || '',
+      title: item.title || '', category: item.category || '', description: item.location || '',
       date: item.date || '', time: item.time || '', price: String(item.price ?? ''), image: item.image || '',
+      seatMap: item.seatMap || '', ticketZones: item.ticketZones || [],
     };
   });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const linked = event.id && !event.homeOnly;
+  const displayPrice = startingPrice(card);
   const change = (key, value) => setCard((previous) => ({ ...previous, [key]: value }));
   const field = (key) => ({ name: key, value: card[key], onChange: (e) => change(key, e.target.value) });
-  const upload = async (file) => {
+  const upload = async (file, key = 'image') => {
     if (!file) return;
     setUploading(true);
     setError('');
-    try { change('image', (await onUpload(file)).url); }
+    try { change(key, (await onUpload(file)).url); }
     catch (failure) { setError(failure.message); }
     finally { setUploading(false); }
   };
@@ -69,14 +72,18 @@ export function HomeCardEditor({ event, images, onSave, onUpload, onClose }) {
     if (saving || uploading) return;
     setSaving(true);
     setError('');
-    try { await onSave(event.id, { ...card, image: card.image.trim(), price: Number(card.price) }); }
+    const { seatMap, ticketZones, ...copy } = card;
+    const payload = { ...copy, image: card.image.trim(), price: Number(displayPrice) };
+    if (seatMap.trim() !== (event.seatMap || '')) payload.seatMap = seatMap.trim();
+    if (JSON.stringify(ticketZones) !== JSON.stringify(event.ticketZones || [])) payload.ticketZones = ticketZones;
+    try { await onSave(event.id, payload); }
     catch (failure) { setError(failure.message); }
     finally { setSaving(false); }
   };
 
   return <form className="admin-editor home-card-editor" onSubmit={submit}>
     <Heading title={event.id ? 'Editar tarjeta' : 'Añadir tarjeta'}
-      description={!event.id || event.homeOnly ? 'Esta tarjeta se publica solo en Eventos del inicio.' : 'Solo cambia la tarjeta de Eventos en el inicio. El precio de compra se mantiene.'}>
+      description={linked ? 'El texto y la imagen solo cambian en el inicio. El mapa y las zonas se comparten con la ficha del evento.' : 'Esta tarjeta se publica solo en Eventos del inicio.'}>
       <button type="button" className="admin-secondary" disabled={saving} onClick={onClose}><ArrowLeft size={16} /> Volver</button>
     </Heading>
     <div className="admin-editor-grid">
@@ -88,20 +95,37 @@ export function HomeCardEditor({ event, images, onSave, onUpload, onClose }) {
         <label>Sección<input placeholder="Ej. Cumbia" maxLength={120} {...field('category')} /></label>
         <label>Título<input required maxLength={220} {...field('title')} /></label>
         <label>Descripción<textarea rows={3} maxLength={500} placeholder="Ej. Arena Perú, Lima" {...field('description')} /></label>
-        <label>Desde (S/)<input type="number" required min="0" step="0.01" max="99999999.99" {...field('price')} /></label>
+        <label>Desde (S/)<input type="number" required min="0" step="0.01" max="99999999.99" {...field('price')} readOnly={card.ticketZones.length > 0} value={displayPrice} /></label>
       </section>
       <section className="admin-panel admin-fields">
         <h2>Vista previa</h2>
-        <div className="home-card-editor__preview"><CardPreview item={homeEventCard(event, card)} /></div>
+        <div className="home-card-editor__preview"><CardPreview item={{ ...homeEventCard(event, card), price: displayPrice }} /></div>
         <small className="admin-media-help">{!event.id || event.homeOnly
-          ? 'Esta imagen también aparece grande en la ficha que se abre al pulsar «Comprar».'
-          : 'La ficha de compra usa el afiche del evento; actualízalo en Editar evento.'}</small>
+          ? 'Si no hay croquis, esta imagen también se muestra en la ficha de compra.'
+          : 'La ficha de compra usa el croquis o el afiche que elijas en Editar evento.'}</small>
         <label className="admin-upload"><Upload size={16} />{uploading ? 'Subiendo…' : 'Subir imagen'}
           <input type="file" aria-label="Imagen de la tarjeta" accept="image/png,image/jpeg,image/webp,image/gif"
             disabled={saving || uploading} onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
         <LocalUploadPicker images={images} selected={card.image} onSelect={(url) => change('image', url)} label="Elegir de la biblioteca" />
         <label>Enlace de la imagen<input type="text" maxLength={2048} disabled={uploading} {...field('image')} /></label>
+        <div className="admin-media-input">
+          <div className="admin-media-row">
+            <Poster src={card.seatMap} alt="Mapa del escenario y las zonas" />
+            <div><h3>Mapa del escenario y las zonas</h3><small className="admin-media-help">Se muestra en la ficha antes de elegir la entrada.</small>
+              <label className="admin-upload"><Upload size={15} />{uploading ? 'Subiendo…' : 'Subir mapa'}
+                <input type="file" aria-label="Mapa del escenario y las zonas" accept="image/jpeg,image/png,image/webp,image/gif"
+                  disabled={saving || uploading} onChange={(e) => { upload(e.target.files?.[0], 'seatMap'); e.target.value = ''; }} />
+              </label>
+            </div>
+            {card.seatMap && <button type="button" className="admin-icon" aria-label="Quitar mapa del evento" onClick={() => change('seatMap', '')}><X size={17} /></button>}
+          </div>
+          <input type="text" maxLength={500} aria-label="Enlace del mapa del escenario" disabled={uploading} {...field('seatMap')} placeholder="Pega un enlace o una ruta de imagen" />
+          <LocalUploadPicker images={images} selected={card.seatMap} onSelect={(url) => change('seatMap', url)} label="Elegir mapa de la biblioteca" />
+          <StageMapPreset onSelect={(url) => change('seatMap', url)} />
+        </div>
+        {linked && <p className="admin-media-help">Editar las zonas cambia los precios de venta en toda la web. Si quitas la última zona, se usará el importe de «Desde» como entrada general.</p>}
+        <TicketZonesEditor value={card.ticketZones} seatMap={card.seatMap} onChange={(zones) => change('ticketZones', zones)} disabled={saving || uploading} />
       </section>
     </div>
     <footer className="admin-editor-actions">

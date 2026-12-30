@@ -1,7 +1,11 @@
 import mysql from 'mysql2/promise';
 import 'dotenv/config';
+import { createPostgresPool } from './postgres.js';
 
-export const pool = mysql.createPool({
+export const usePostgres = Boolean(process.env.DATABASE_URL?.startsWith('postgres'));
+if (process.env.VERCEL && !usePostgres) throw new Error('Falta la conexión de producción a PostgreSQL.');
+
+export const pool = usePostgres ? createPostgresPool(process.env.DATABASE_URL) : mysql.createPool({
   host: process.env.DB_HOST || '127.0.0.1',
   port: Number(process.env.DB_PORT || 3306),
   user: process.env.DB_USER || 'merz_app',

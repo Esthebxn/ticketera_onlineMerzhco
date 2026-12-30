@@ -1,0 +1,58 @@
+.account-page {
+  width: min(840px, calc(100% - 36px));
+  margin: 0 auto;
+  padding: calc(var(--navbar-height) + 32px) 0 64px;
+  min-height: 70dvh;
+  color: var(--brand-dark);
+  overflow-wrap: anywhere;
+}
+.account-page h1, .account-back, .account-row, .account-order header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.account-page h1 {
+  margin: 24px 0;
+  font-size: clamp(1.65rem, 4vw, 2.25rem);
+  letter-spacing: -.04em;
+}
+.account-page h1 svg, .account-page a, .account-row button { color: var(--primary); }
+.account-page a { font-weight: 650; }
+.account-back { width: fit-content; font-size: .93rem; gap: 6px; }
+.account-page :is(.account-settings, .account-row, .account-order, .account-empty) {
+  border: 1px solid var(--gray-200);
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: 16px;
+  background: white;
+  margin-bottom: 14px;
+}
+.account-settings, .account-order, .account-empty { display: grid; gap: 18px; }
+.account-settings label { display: grid; gap: 6px; font-size: .9rem; font-weight: 650; min-width: 0; }
+.account-settings input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid var(--gray-300);
+  font: inherit;
+  font-weight: 400;
+}
+.account-settings input:read-only { background: var(--gray-50); color: var(--gray-600); }
+.account-row { justify-content: space-between; }
+.account-row button { padding: 10px; border: 0; background: none; }
+.account-row small { display: block; margin-top: 5px; font-weight: 400; }
+.account-order header { flex-wrap: wrap; border-bottom: 1px solid var(--gray-200); padding-bottom: 14px; }
+.account-order header strong:first-child { margin-right: auto; }
+.account-order header span, .account-row small, .account-empty p { color: var(--gray-600); }
+.account-page .account-action {
+  justify-self: start;
+  border-radius: 10px;
+  padding: 12px 20px;
+  font-size: .95rem;
+  font-weight: 650;
+  background: var(--primary);
+  border: none;
+  color: white;
+  text-decoration: none;
+}
+.account-page .account-action:hover { background: var(--primary-dark); }

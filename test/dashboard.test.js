@@ -131,6 +131,27 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
   await act(async () => document.querySelector('.home-card-editor .admin-primary').click());
   assert.deepEqual(requests.find(([path]) => path === '/api/events/home-card'), ['/api/events/home-card', 'POST', second]);
   assert.equal(document.querySelectorAll('.home-card-panel__edit').length, 2);
+  await click('Editar tarjeta Tarjeta nueva');
+  const preset = [...document.querySelectorAll('.home-card-editor button')].find((item) => item.textContent.includes('Complejo Santa Rosa'));
+  await act(async () => preset.click());
+  const seatMap = '/maps/complejo-santa-rosa-2027.webp';
+  assert.equal(document.querySelector('.admin-ticket-zones img').getAttribute('src'), seatMap);
+  await act(async () => document.querySelector('.admin-ticket-zones .admin-text-button').click());
+  const prices = document.querySelectorAll('.admin-ticket-zone input[type=number]');
+  assert.equal(prices.length, 2);
+  assert.ok([...prices].every((input) => input.required && !input.value));
+  for (const [index, amount] of ['70', '35.50'].entries()) {
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(prices[index], amount);
+      prices[index].dispatchEvent(new window.Event('input', { bubbles: true }));
+    });
+  }
+  assert.equal(document.querySelector('.home-card-editor [name=price]').readOnly, true);
+  assert.match(document.querySelector('.home-card-editor__preview').textContent, /Desde S\/ 35\.50/);
+  await act(async () => document.querySelector('.home-card-editor .admin-primary').click());
+  assert.deepEqual(requests.find(([path]) => path === '/api/events/9/home-card'), ['/api/events/9/home-card', 'PUT', {
+    ...second, price: 35.5, seatMap, ticketZones: [{ name: 'Zona VIP', price: '70' }, { name: 'Zona General', price: '35.50' }],
+  }]);
   await click('Slider');
   assert.doesNotMatch(document.querySelector('.admin-section').textContent, /Tarjeta nueva|Concierto de verano/);
   await click('Mostrar Concierto en Slider');
@@ -144,6 +165,21 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
   await click('Quitar Afiche del evento');
   assert.equal(document.querySelector('.admin-slider-preview'), null);
   await click('Categorías');
+  assert.equal(document.querySelector('.admin-topbar, .admin-breadcrumb'), null);
+  assert.equal(document.querySelector('h1').textContent, 'Categorías');
+  assert.ok(document.querySelector('.admin-sidebar [aria-label="Ver sitio"]'));
+  await click('Contraer menú');
+  await click('Buscar en el panel');
+  const search = document.querySelector('input[aria-label="Buscar en el panel"]');
+  assert.equal(document.activeElement, search);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(search, 'Rock');
+    search.dispatchEvent(new window.Event('input', { bubbles: true }));
+  });
+  assert.match(document.querySelector('.admin-finder__list').textContent, /Rock/);
+  await act(async () => search.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+  assert.equal(document.querySelector('.admin-section').hidden, false);
+  await click('Expandir menú');
   assert.equal(document.querySelector('.admin-add-category'), null);
   const links = [...document.querySelectorAll('.admin-category-list a.admin-text-button')];
   assert.equal(links.length, 2);

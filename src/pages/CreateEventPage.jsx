@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, CalendarDays, Check, ImagePlus, MapPin, Ticket } from 'lucide-react';
-import { apiRequest, getAuthToken } from '../services/api';
+import { apiRequest, clearAccess, getAuthToken } from '../services/api';
 import { formatPrice } from '../services/eventService';
 import { MAX_ORDER_ITEMS, useCart } from '../context/CartContext';
 import './CreateEventPage.css';
 
+const maxImageMB = import.meta.env.MODE === 'vercel' ? 4 : 8;
 const emptyDraft = { title: '', categoryId: '', customCategory: '', date: '', time: '', location: '', price: '0', contactPhone: '', image: '', seatMap: '' };
 const uploadDatabase = 'merz-event-upload-drafts';
 const openUploadDatabase = () => new Promise((resolve, reject) => {
@@ -129,7 +130,7 @@ export default function CreateEventPage() {
 
   const uploadImage = async (file, field) => {
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) { setMessage('Cada imagen debe pesar máximo 8 MB.'); return; }
+    if (file.size > maxImageMB * 1024 * 1024) { setMessage(`Cada imagen debe pesar máximo ${maxImageMB} MB.`); return; }
     if (!getAuthToken()) {
       setPendingFiles((current) => ({ ...current, [field]: file }));
       setPreviewUrls((current) => ({ ...current, [field]: URL.createObjectURL(file) }));
@@ -149,7 +150,8 @@ export default function CreateEventPage() {
 
   const submit = async (event) => {
     event.preventDefault(); setMessage('');
-    if (!getAuthToken()) return openAuth('/registro');
+    const token = getAuthToken();
+    if (!token) return openAuth('/registro');
     if (commission > 0 && items.length >= MAX_ORDER_ITEMS) {
       setMessage('Quita un artículo del carrito para poder agregar la comisión de publicación.');
       return;
@@ -168,9 +170,8 @@ export default function CreateEventPage() {
       }
       setSubmitted(result);
     } catch (error) {
-      if (error.status === 401) {
-        localStorage.removeItem('merz-auth-token');
-        localStorage.removeItem('merz-user');
+      if (error.status === 401 && token === getAuthToken()) {
+        clearAccess(token);
         await openAuth('/iniciar-sesion');
       } else setMessage(error.message);
     }
@@ -204,7 +205,7 @@ export default function CreateEventPage() {
             <label className="create-event-upload"><ImagePlus size={19} /><span>{uploading === 'image' ? 'Subiendo afiche…' : 'Subir afiche (opcional)'}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={Boolean(uploading)} onChange={(e) => uploadImage(e.target.files?.[0], 'image')} />{(previewUrls.image || draft.image) && <img className="create-event-upload-preview" src={previewUrls.image || draft.image} alt="Vista previa del afiche" />}{draft.image && <small>Imagen lista</small>}</label>
             <label className="create-event-upload"><MapPin size={19} /><span>{uploading === 'seatMap' ? 'Subiendo mapa…' : 'Subir mapa de zonas'}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" disabled={Boolean(uploading)} onChange={(e) => uploadImage(e.target.files?.[0], 'seatMap')} />{(previewUrls.seatMap || draft.seatMap) && <img className="create-event-upload-preview" src={previewUrls.seatMap || draft.seatMap} alt="Vista previa del mapa de zonas" />}{draft.seatMap && <small>Mapa listo</small>}</label>
           </div>
-          {!hasAccount && <p className="create-event-upload-hint">Puedes seleccionar tus imágenes ahora. Se guardarán en este dispositivo y se subirán al iniciar sesión. Máximo 8 MB por imagen.</p>}
+          {!hasAccount && <p className="create-event-upload-hint">Puedes seleccionar tus imágenes ahora. Se guardarán en este dispositivo y se subirán al iniciar sesión. Máximo {maxImageMB} MB por imagen.</p>}
           {loadingData && <p className="create-event-help">Cargando categorías…</p>}
           {message && <p className="create-event-error" role="alert">{message}</p>}
           <div className="create-event-estimate"><span><CalendarDays size={17} /> Revisión manual antes de publicar</span><strong>Comisión: {formatPrice(commission)}</strong></div>

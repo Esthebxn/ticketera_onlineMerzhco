@@ -10,11 +10,14 @@ import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { constants, copyFile, mkdir, unlink } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
-import { pool, checkDatabase } from './db.js';
+import { pool, checkDatabase, usePostgres } from './db.js';
 import { requireAuth, requireAdmin, requireRegistered } from './auth.js';
+import { installSocialAuth } from './socialAuth.js';
+import { ensureSocialAccounts } from './socialAccounts.js';
 import {
   publishedEvents, updatePlacement, writeEvent, listPageEvents, findPageEvent,
   adminPageEvents, savePageEvent, setPageEventVisibility, saveHomeCard, createHomeCard, homeCatalog,
+  ticketSettings, parseTicketZones,
 } from './eventCatalog.js';
 import { readBanners, saveBanner } from './banners.js';
 import { pagesWithLayouts, publishCategoryCard, saveCategoryLayout } from './categoryLayout.js';
@@ -34,23 +37,34 @@ const configuredCommissionPercent = Number(process.env.EVENT_PUBLICATION_COMMISS
 const commissionPercent = Number.isFinite(configuredCommissionPercent) ? Math.min(100, Math.max(0, configuredCommissionPercent)) : 5;
 
 if (jwtSecret.length < 32) throw new Error('JWT_SECRET debe tener al menos 32 caracteres.');
-await mkdir(uploadDir, { recursive: true });
-// Seed missing sheets on first run, keeping any artwork already in uploads.
-for (const url of Object.values(eventImages)) {
-  const filename = path.basename(url);
-  try {
-    await copyFile(path.resolve(here, '../../src/assets', filename), path.join(uploadDir, filename), constants.COPYFILE_EXCL);
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
+if (!usePostgres) {
+  await mkdir(uploadDir, { recursive: true });
+  for (const url of Object.values(eventImages)) {
+    const filename = path.basename(url);
+    try {
+      await copyFile(path.resolve(here, '../../src/assets', filename), path.join(uploadDir, filename), constants.COPYFILE_EXCL);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
   }
 }
 
 app.disable('x-powered-by');
+if (process.env.VERCEL) app.set('trust proxy', 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 const allowedOrigins = (process.env.PUBLIC_ORIGIN || 'http://localhost:5173,http://localhost:5174,http://localhost:5175').split(',').map((origin) => origin.trim());
 app.use(cors({ origin: (origin, callback) => callback(null, !origin || allowedOrigins.includes(origin)), methods: ['GET','POST','PUT','PATCH','DELETE'], allowedHeaders: ['Content-Type','Authorization'] }));
 app.use(express.json({ limit: '1mb' }));
-app.use('/uploads', express.static(uploadDir, { fallthrough: false, maxAge: '7d' }));
+if (usePostgres) {
+  app.get('/uploads/:name', async (req, res) => {
+    const [[image]] = await pool.execute('SELECT mime_type,content FROM images WHERE file_name=?', [req.params.name]);
+    if (!image) return res.status(404).end();
+    res.type(image.mime_type).set('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+    res.write(image.content);
+    res.end();
+  });
+} else app.use('/uploads', express.static(uploadDir, { fallthrough: false, maxAge: '7d' }));
+app.use('/maps', express.static(path.resolve(here, '../../public/maps'), { fallthrough: false }));
 
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 12, standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Demasiados intentos. Espera unos minutos y vuelve a intentar.' } });
 const issueToken = (user) => jwt.sign({ sub: String(user.id), email: user.email, role: user.role }, jwtSecret, { expiresIn: process.env.JWT_EXPIRES_IN || '12h' });
@@ -59,8 +73,10 @@ const slugify = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, ''
 
 app.get('/api/health', async (_req, res) => {
   await checkDatabase();
-  res.json({ ok: true, database: process.env.DB_NAME || 'Merz_anuncios' });
+  res.json(usePostgres ? { ok: true } : { ok: true, database: process.env.DB_NAME || 'Merz_anuncios' });
 });
+
+installSocialAuth(app, { pool, issueToken, publicUser, limiter: authLimiter });
 
 app.post('/api/auth/register', authLimiter, async (req, res) => {
   const name = String(req.body.name || '').trim();
@@ -92,7 +108,27 @@ app.post('/api/auth/login', authLimiter, async (req, res) => {
 app.get('/api/auth/me', requireAuth, async (req, res) => {
   const [rows] = await pool.execute('SELECT id,name,email,role,created_at FROM users WHERE id = ? LIMIT 1', [req.user.sub]);
   if (!rows[0]) return res.status(401).json({ error: 'La cuenta ya no existe.' });
-  res.json({ user: publicUser(rows[0]) });
+  res.set('Cache-Control', 'no-store').json({ user: publicUser(rows[0]) });
+});
+
+app.patch('/api/auth/me', requireRegistered, async (req, res) => {
+  const name = typeof req.body?.name === 'string' ? req.body.name.trim().replace(/\s+/g, ' ') : '';
+  if (name.length < 2 || name.length > 120) return res.status(400).json({ error: 'Escribe un nombre de 2 a 120 caracteres.' });
+  await pool.execute('UPDATE users SET name=? WHERE id=?', [name, req.user.sub]);
+  res.set('Cache-Control', 'no-store').json({ name });
+});
+
+app.get('/api/auth/me/orders', requireRegistered, async (req, res) => {
+  const [rows] = await pool.execute(`SELECT o.id,o.status,o.total,o.currency,o.created_at AS createdAt,
+    i.id AS lineId,i.item_type AS itemType,i.title_snapshot AS title,i.ticket_zone AS ticketZone,i.quantity
+    FROM orders o JOIN order_items i ON i.order_id=o.id
+    WHERE o.user_id=? ORDER BY o.created_at DESC,o.id DESC,i.id`, [req.user.sub]);
+  const orders = new Map();
+  for (const { id, status, total, currency, createdAt, ...line } of rows) {
+    if (!orders.has(id)) orders.set(id, { id, status, total, currency, createdAt, items: [] });
+    orders.get(id).items.push(line);
+  }
+  res.set('Cache-Control', 'no-store').json({ orders: [...orders.values()] });
 });
 
 app.get('/api/users', requireAuth, requireAdmin, async (_req, res) => {
@@ -465,31 +501,33 @@ app.post('/api/event-submissions/:id/review', requireAuth, requireAdmin, async (
 });
 
 async function publishedMatches() {
-  const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,image_url AS image,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency,is_in_collections AS isInCollections FROM football_matches WHERE is_published=TRUE ORDER BY match_date,match_time,id");
-  return rows.map((item) => ({ ...item, isInCollections: Boolean(item.isInCollections) }));
+  const [rows] = await pool.execute("SELECT id,home_team AS homeTeam,away_team AS awayTeam,image_url AS image,seat_map_url AS seatMap,ticket_zones AS ticketZones,DATE_FORMAT(match_date,'%Y-%m-%d') AS date,TIME_FORMAT(match_time,'%H:%i') AS time,stadium,city,price,currency,is_in_collections AS isInCollections FROM football_matches WHERE is_published=TRUE ORDER BY match_date,match_time,id");
+  return rows.map((item) => ({ ...item, ticketZones: parseTicketZones(item.ticketZones), isInCollections: Boolean(item.isInCollections) }));
 }
 
 app.get('/api/football', async (_req, res) => {
   res.json({ matches: await publishedMatches() });
 });
 app.post('/api/football', requireAuth, requireAdmin, async (req, res) => {
-  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN', image } = req.body;
-  if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
+  const { homeTeam, awayTeam, date, time, stadium, city, currency = 'PEN', image } = req.body;
+  if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim())) return res.status(400).json({ error: 'Completa los datos del partido.' });
+  const { seatMap, ticketZones, price } = ticketSettings(req.body);
   const target = req.body.publishCategory;
   if (target && !['futbol', 'todas'].includes(target)) return res.status(400).json({ error: 'Revisa la categoría del partido.' });
   const page = target && await categoryPage(target);
   const id = await inTransaction(async (db) => {
-    const [result] = await db.execute('INSERT INTO football_matches (home_team,away_team,image_url,match_date,match_time,stadium,city,price,currency,is_in_collections) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      [homeTeam, awayTeam, image || null, date, time || null, stadium, city, Number(price), currency, !page]);
+    const [result] = await db.execute('INSERT INTO football_matches (home_team,away_team,image_url,seat_map_url,ticket_zones,match_date,match_time,stadium,city,price,currency,is_in_collections) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+      [homeTeam, awayTeam, image || null, seatMap, ticketZones, date, time || null, stadium, city, price, currency, !page]);
     if (page) await publishCategoryCard(db, page, 'football:' + result.insertId);
     return result.insertId;
   });
   res.status(201).json({ id });
 });
 app.put('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
-  const { homeTeam, awayTeam, date, time, stadium, city, price, currency = 'PEN', image } = req.body;
-  if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim()) || !Number.isFinite(Number(price)) || Number(price) < 0) return res.status(400).json({ error: 'Completa los datos del partido y un precio válido.' });
-  const [result] = await pool.execute('UPDATE football_matches SET home_team=?,away_team=?,image_url=?,match_date=?,match_time=?,stadium=?,city=?,price=?,currency=? WHERE id=?', [homeTeam, awayTeam, image || null, date, time || null, stadium, city, Number(price), currency, req.params.id]);
+  const { homeTeam, awayTeam, date, time, stadium, city, currency = 'PEN', image } = req.body;
+  if (![homeTeam, awayTeam, date, stadium, city].every((value) => String(value || '').trim())) return res.status(400).json({ error: 'Completa los datos del partido.' });
+  const { seatMap, ticketZones, price } = ticketSettings(req.body);
+  const [result] = await pool.execute('UPDATE football_matches SET home_team=?,away_team=?,image_url=?,seat_map_url=?,ticket_zones=?,match_date=?,match_time=?,stadium=?,city=?,price=?,currency=? WHERE id=?', [homeTeam, awayTeam, image || null, seatMap, ticketZones, date, time || null, stadium, city, price, currency, req.params.id]);
   if (!result.affectedRows) return res.status(404).json({ error: 'Partido no encontrado.' });
   res.status(204).end();
 });
@@ -505,9 +543,9 @@ app.delete('/api/football/:id', requireAuth, requireAdmin, async (req, res) => {
   res.status(204).end();
 });
 
-const publicImageMB = Number(process.env.MAX_IMAGE_MB || 8);
-const adminImageMB = Number(process.env.MAX_ADMIN_IMAGE_MB || Math.max(defaultAdminImageMB, publicImageMB));
-const storage = multer.diskStorage({
+const publicImageMB = usePostgres ? 4 : Number(process.env.MAX_IMAGE_MB || 8);
+const adminImageMB = usePostgres ? 4 : Number(process.env.MAX_ADMIN_IMAGE_MB || Math.max(defaultAdminImageMB, publicImageMB));
+const storage = usePostgres ? multer.memoryStorage() : multer.diskStorage({
   destination: (_req, _file, callback) => callback(null, uploadDir),
   filename: (_req, file, callback) => callback(null, `${randomUUID()}.${imageExtensions.get(file.mimetype)}`),
 });
@@ -530,8 +568,14 @@ async function saveImage(req, res) {
   const file = req.file;
   if (!file) return res.status(400).json({ error: 'Selecciona una imagen.' });
   if (!file.size) {
-    await unlink(file.path);
+    if (file.path) await unlink(file.path);
     return res.status(400).json({ error: 'La imagen está vacía. Selecciona otro archivo.' });
+  }
+  if (usePostgres) {
+    const filename = `${randomUUID()}.${imageExtensions.get(file.mimetype)}`;
+    const [result] = await pool.execute('INSERT INTO images (user_id,file_name,original_name,mime_type,file_size,content) VALUES (?,?,?,?,?,?)',
+      [req.user.sub, filename, file.originalname, file.mimetype, file.size, file.buffer]);
+    return res.status(201).json({ id: result.insertId, url: '/uploads/' + filename, name: file.originalname, size: file.size });
   }
   const [result] = await pool.execute('INSERT INTO images (user_id,file_name,original_name,mime_type,file_size) VALUES (?,?,?,?,?)',
     [req.user.sub, file.filename, file.originalname, file.mimetype, file.size]).catch(async (error) => {
@@ -549,7 +593,7 @@ app.get('/api/images', requireAuth, requireAdmin, async (_req, res) => {
 app.delete('/api/images/:id', requireAuth, requireAdmin, async (req, res) => {
   const [rows] = await pool.execute('SELECT file_name FROM images WHERE id=?', [req.params.id]);
   if (rows[0]) {
-    await unlink(path.join(uploadDir, rows[0].file_name)).catch(() => {});
+    if (!usePostgres) await unlink(path.join(uploadDir, rows[0].file_name)).catch(() => {});
     await pool.execute('DELETE FROM images WHERE id=?', [req.params.id]);
   }
   res.status(204).end();
@@ -568,28 +612,39 @@ app.post('/api/orders', requireRegistered, async (req, res) => {
       if (!item || !Number.isSafeInteger(Number(item.id)) || Number(item.id) < 1) throw Object.assign(new Error('El pedido contiene un artículo inválido.'), { status: 400 });
       const quantity = Number(item.quantity);
       if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) throw Object.assign(new Error('Cada entrada debe tener una cantidad entre 1 y 10.'), { status: 400 });
-      const itemKey = `${item.type}:${Number(item.id)}`;
+      const ticketZone = typeof item.ticketZone === 'string' ? item.ticketZone.trim() : '';
+      if (item.type === 'publication_fee' && ticketZone) throw Object.assign(new Error('La comisión de publicación no admite zonas.'), { status: 400 });
+      const itemKey = `${item.type}:${Number(item.id)}:${ticketZone}`;
       if (seenItems.has(itemKey)) throw Object.assign(new Error('El carrito contiene productos duplicados.'), { status: 400 });
       seenItems.add(itemKey);
       if (item.type === 'publication_fee') {
         if (quantity !== 1) throw Object.assign(new Error('La comisión de publicación se cobra una sola vez.'), { status: 400 });
         const [rows] = await connection.execute("SELECT id,title,commission_amount AS price,currency FROM event_submissions WHERE id=? AND user_id=? AND status='awaiting_payment' FOR UPDATE", [item.id, req.user.sub]);
         if (!rows[0]) throw Object.assign(new Error('Esta comisión ya fue enviada o no pertenece a tu cuenta.'), { status: 400 });
-        priced.push({ ...rows[0], type: item.type, quantity });
+        priced.push({ ...rows[0], type: item.type, ticketZone: null, quantity });
         publicationSubmissionIds.push(rows[0].id);
         continue;
       }
       const table = item.type === 'football' ? 'football_matches' : item.type === 'event' ? 'events' : null;
       if (!table) throw Object.assign(new Error('Tipo de entrada inválido.'), { status: 400 });
-      const [rows] = await connection.execute(`SELECT id,price,currency,${table === 'events' ? 'title' : "CONCAT(home_team,' vs ',away_team) AS title"} FROM ${table} WHERE id=? AND is_published=TRUE FOR UPDATE`, [item.id]);
+      const [rows] = await connection.execute(`SELECT id,price,currency,ticket_zones AS ticketZones,${table === 'events' ? 'title' : "CONCAT(home_team,' vs ',away_team) AS title"} FROM ${table} WHERE id=? AND is_published=TRUE FOR UPDATE`, [item.id]);
       if (!rows[0]) throw Object.assign(new Error('Uno de los eventos ya no está disponible.'), { status: 400 });
-      priced.push({ ...rows[0], type: item.type, quantity });
+      const configuredZones = parseTicketZones(rows[0].ticketZones);
+      const selectedZone = ticketZone ? configuredZones.find((zone) => zone.name === ticketZone) : null;
+      if (ticketZone && !selectedZone) throw Object.assign(new Error('La zona seleccionada ya no está disponible.'), { status: 409 });
+      if (!ticketZone && configuredZones.length) throw Object.assign(new Error('Selecciona una zona para cada entrada.'), { status: 400 });
+      const unitPrice = selectedZone ? selectedZone.price : rows[0].price;
+      if (item.expectedPrice !== undefined && Number(item.expectedPrice) !== Number(unitPrice)) {
+        throw Object.assign(new Error('El precio cambió. Quita la entrada del carrito y vuelve a elegirla.'), { status: 409 });
+      }
+      priced.push({ ...rows[0], price: unitPrice,
+        type: item.type, ticketZone: selectedZone?.name || null, quantity });
     }
     const currency = priced[0].currency;
     if (priced.some((item) => item.currency !== currency)) throw Object.assign(new Error('Registra un pedido por moneda.'), { status: 400 });
     const total = priced.reduce((sum, item) => sum + Math.round(Number(item.price) * 100) * item.quantity, 0) / 100;
     const [order] = await connection.execute('INSERT INTO orders (user_id,total,currency) VALUES (?,?,?)', [req.user.sub, total, currency]);
-    for (const item of priced) await connection.execute('INSERT INTO order_items (order_id,item_type,item_id,title_snapshot,unit_price,quantity) VALUES (?,?,?,?,?,?)', [order.insertId, item.type, item.id, item.title, item.price, item.quantity]);
+    for (const item of priced) await connection.execute('INSERT INTO order_items (order_id,item_type,item_id,title_snapshot,ticket_zone,unit_price,quantity) VALUES (?,?,?,?,?,?,?)', [order.insertId, item.type, item.id, item.title, item.ticketZone, item.price, item.quantity]);
     for (const submissionId of publicationSubmissionIds) await connection.execute("UPDATE event_submissions SET status='payment_pending' WHERE id=?", [submissionId]);
     await connection.commit();
     res.status(201).json({ id: order.insertId, total, currency, status: 'pending' });
@@ -609,11 +664,11 @@ app.get('/api/payments/culqi/config', (_req, res) => {
 });
 
 async function confirmPaidOrder(connection, orderId) {
-  await connection.execute("UPDATE orders SET status='paid',culqi_charge_state=IF(culqi_charge_id IS NULL,culqi_charge_state,'paid') WHERE id=? AND status='pending'", [orderId]);
-  await connection.execute(`UPDATE event_submissions s
-    JOIN order_items i ON i.item_type='publication_fee' AND i.item_id=s.id
-    SET s.status='payment_confirmed'
-    WHERE i.order_id=? AND s.status='payment_pending'`, [orderId]);
+  await connection.execute("UPDATE orders SET status='paid',culqi_charge_state=CASE WHEN culqi_charge_id IS NULL THEN culqi_charge_state ELSE 'paid' END WHERE id=? AND status='pending'", [orderId]);
+  await connection.execute(`UPDATE event_submissions SET status='payment_confirmed'
+    WHERE status='payment_pending' AND id IN (
+      SELECT item_id FROM order_items WHERE item_type='publication_fee' AND order_id=?
+    )`, [orderId]);
 }
 
 app.post('/api/orders/:id/culqi-order', requireRegistered, async (req, res) => {
@@ -768,7 +823,7 @@ app.post('/api/payments/culqi/webhook', async (req, res) => {
 
 app.use((error, _req, res, _next) => {
   const status = error.status || (error instanceof multer.MulterError ? 400 : 500);
-  if (status >= 500) console.error(error);
+  if (status >= 500) console.error(process.env.VERCEL ? error.code || error.name : error);
   res.status(status).json({ error: status === 500 ? 'Error interno del servidor.' : error.message });
 });
 
@@ -782,6 +837,7 @@ async function ensureEventColumns() {
       ADD COLUMN page_category VARCHAR(120) NULL, ADD INDEX idx_events_page (is_page_event,is_published,id)`);
   }
   if (!names.has('seat_map_url')) await pool.query('ALTER TABLE events ADD COLUMN seat_map_url VARCHAR(500) NULL AFTER image_url');
+  if (!names.has('ticket_zones')) await pool.query('ALTER TABLE events ADD COLUMN ticket_zones JSON NULL AFTER seat_map_url');
   if (!names.has('is_on_home')) {
     // Keep the existing selection once. Future carousel and category edits never change it.
     await pool.query('ALTER TABLE events ADD COLUMN is_on_home BOOLEAN NOT NULL DEFAULT FALSE AFTER is_featured');
@@ -796,6 +852,10 @@ async function ensureEventColumns() {
   if (!matchColumns.length) await pool.query('ALTER TABLE football_matches ADD COLUMN is_in_collections BOOLEAN NOT NULL DEFAULT TRUE');
   const [matchImage] = await pool.query("SHOW COLUMNS FROM football_matches LIKE 'image_url'");
   if (!matchImage.length) await pool.query('ALTER TABLE football_matches ADD COLUMN image_url VARCHAR(500) NULL AFTER away_team');
+  const [matchMap] = await pool.query("SHOW COLUMNS FROM football_matches LIKE 'seat_map_url'");
+  if (!matchMap.length) await pool.query('ALTER TABLE football_matches ADD COLUMN seat_map_url VARCHAR(500) NULL AFTER image_url');
+  const [matchZones] = await pool.query("SHOW COLUMNS FROM football_matches LIKE 'ticket_zones'");
+  if (!matchZones.length) await pool.query('ALTER TABLE football_matches ADD COLUMN ticket_zones JSON NULL AFTER seat_map_url');
   const [categoryColumns] = await pool.query("SHOW COLUMNS FROM categories LIKE 'is_in_nav'");
   if (!categoryColumns.length) await pool.query('ALTER TABLE categories ADD COLUMN is_in_nav BOOLEAN NOT NULL DEFAULT TRUE');
 }
@@ -852,6 +912,8 @@ async function ensureEventSubmissionSchema() {
   ) ENGINE=InnoDB`);
   const [columns] = await pool.execute("SELECT COLUMN_TYPE AS columnType FROM information_schema.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='order_items' AND COLUMN_NAME='item_type'");
   if (columns[0] && !columns[0].columnType.includes('publication_fee')) await pool.query("ALTER TABLE order_items MODIFY item_type ENUM('event','football','publication_fee') NOT NULL");
+  const [ticketZone] = await pool.query("SHOW COLUMNS FROM order_items LIKE 'ticket_zone'");
+  if (!ticketZone.length) await pool.query('ALTER TABLE order_items ADD COLUMN ticket_zone VARCHAR(100) NULL AFTER title_snapshot');
 }
 
 async function ensureCategoryPagesSchema() {
@@ -884,7 +946,22 @@ async function ensurePaymentSchema() {
 }
 
 const startedDirectly = import.meta.main ?? (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url));
-if (startedDirectly) app.listen(port, '0.0.0.0', async () => {
-  try { await checkDatabase(); await ensureEventColumns(); await ensureEventSubmissionSchema(); await ensureCategoryPagesSchema(); await ensurePaymentSchema(); console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`); }
-  catch (error) { console.error(`API inició, pero no pudo preparar MariaDB: ${error.message}`); }
-});
+if (startedDirectly) {
+  try {
+    await checkDatabase();
+    if (!usePostgres) {
+      await ensureSocialAccounts(pool, false);
+      await ensureEventColumns();
+      await ensureEventSubmissionSchema();
+      await ensureCategoryPagesSchema();
+      await ensurePaymentSchema();
+    }
+    app.listen(port, '0.0.0.0', () => {
+      console.log(`Merz API lista en http://localhost:${port} (DB ${process.env.DB_NAME || 'Merz_anuncios'})`);
+    });
+  } catch (error) {
+    console.error(`No se pudo preparar MariaDB: ${error.message}`);
+    await pool.end();
+    process.exitCode = 1;
+  }
+}

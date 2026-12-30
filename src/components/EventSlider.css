@@ -164,6 +164,10 @@
 }
 
 @media (max-width: 768px) {
+  .event-slider {
+    --slider-ratio: var(--slider-phone-ratio);
+  }
+
   .event-slider__arrow {
     width: 40px;
     height: 44px;

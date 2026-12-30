@@ -9,7 +9,8 @@ import FeaturedEventLayout from './FeaturedEventLayout';
 export default function EventDetails({ footballOnly = false, pageEvent = false }) {
   const { id } = useParams();
   const { state } = useLocation();
-  const backTo = pageEvent ? eventBackLink({ catalogSearch: state?.catalogSearch || '' }) : eventBackLink(state);
+  const backTo = state?.fromFavorites ? '/favoritos'
+    : pageEvent ? eventBackLink({ catalogSearch: state?.catalogSearch || '' }) : eventBackLink(state);
   const [result, setResult] = useState(null);
   const [catalog, setCatalog] = useState(null);
 

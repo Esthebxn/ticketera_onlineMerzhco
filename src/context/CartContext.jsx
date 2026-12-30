@@ -16,7 +16,7 @@ const loadCart = () => {
   }
   catch { return []; }
 };
-const itemKey = (item) => `${item.type || 'event'}:${item.id}`;
+const itemKey = (item) => `${item.type || 'event'}:${item.id}:${item.ticketZone || ''}`;
 
 export function CartProvider({ children }) {
   const [items, setItems] = useState(loadCart);

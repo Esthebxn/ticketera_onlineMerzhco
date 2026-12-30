@@ -5,8 +5,19 @@ import { pagesWithLayouts, publishCategoryCard, saveCategoryLayout } from '../sr
 import { categoryCards, categoryListings, defaultLayout } from '../../shared/categoryLayout.js';
 import {
   publishedEvents, updatePlacement, writeEvent, listPageEvents, findPageEvent,
-  adminPageEvents, savePageEvent, setPageEventVisibility, saveHomeCard, createHomeCard, homeCatalog,
+  adminPageEvents, savePageEvent, setPageEventVisibility, saveHomeCard, createHomeCard, homeCatalog, ticketSettings,
 } from '../src/eventCatalog.js';
+
+test('las zonas requieren nombres distintos y precios con hasta dos decimales', () => {
+  const zone = { name: 'VIP', price: '15.50' };
+  for (const ticketZones of [[zone, { ...zone, name: ' vip ' }], [{ ...zone, name: ' ' }],
+    ...['', -1, '14.001', true, null].map((price) => [{ ...zone, price }]),
+    Array.from({ length: 21 }, (_, i) => ({ name: String(i), price: 1 }))]) {
+    assert.throws(() => ticketSettings({ ticketZones }), { status: 400 });
+  }
+  assert.equal(ticketSettings({ ticketZones: [zone, { name: 'General', price: '0' }] }).price, 0);
+  assert.throws(() => ticketSettings({ seatMap: 'file:///img', price: 10 }), { status: 400 });
+});
 
 test('Publicación de eventos en MariaDB', async (t) => {
   const db = await pool.getConnection();

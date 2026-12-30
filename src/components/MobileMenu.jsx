@@ -1,9 +1,10 @@
 import React, { useEffect, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { X, Ticket, Users, Camera, AtSign } from 'lucide-react';
+import { accountSections } from '../accountSections';
 import './MobileMenu.css';
 
-const MobileMenu = ({ isOpen, onClose, signedIn, onSignOut }) => {
+const MobileMenu = ({ isOpen, onClose, accountName, onSignOut }) => {
   const closeButton = useRef(null);
   useEffect(() => {
     if (isOpen) closeButton.current?.focus();
@@ -23,7 +24,7 @@ const MobileMenu = ({ isOpen, onClose, signedIn, onSignOut }) => {
         <div className="mobile-menu__header">
           <Link to="/" className="mobile-menu__logo" onClick={handleLinkClick}>
             <Ticket size={24} />
-            <span>Merz Publicidad</span>
+            <span>Merz</span>
           </Link>
           <button
             className="mobile-menu__close"
@@ -36,6 +37,7 @@ const MobileMenu = ({ isOpen, onClose, signedIn, onSignOut }) => {
         </div>
 
         <nav className="mobile-menu__nav">
+          {accountName && <strong className="mobile-menu__account"><bdi>{accountName}</bdi></strong>}
           <Link to="/" className="mobile-menu__link" onClick={handleLinkClick}>
             Inicio
           </Link>
@@ -48,12 +50,16 @@ const MobileMenu = ({ isOpen, onClose, signedIn, onSignOut }) => {
           <Link to="/crear-evento" className="mobile-menu__link" onClick={handleLinkClick}>
             Publica tu evento
           </Link>
-          <Link to="/registro" className="mobile-menu__link mobile-menu__link--cta" onClick={handleLinkClick}>
-            Registrar
-          </Link>
-          {signedIn
-            ? <button type="button" className="mobile-menu__link" onClick={onSignOut}>Cerrar sesión</button>
-            : <Link to="/iniciar-sesion" className="mobile-menu__link" onClick={handleLinkClick}>Iniciar sesión</Link>}
+          {accountName
+            ? <>
+              {accountSections.map(({ path, label }) =>
+                <Link key={path} to={path} className="mobile-menu__link" onClick={handleLinkClick}>{label}</Link>)}
+              <button type="button" className="mobile-menu__link" onClick={onSignOut}>Cerrar sesión</button>
+            </>
+            : <>
+              <Link to="/registro" className="mobile-menu__link mobile-menu__link--cta" onClick={handleLinkClick}>Registrar</Link>
+              <Link to="/iniciar-sesion" className="mobile-menu__link" onClick={handleLinkClick}>Iniciar sesión</Link>
+            </>}
         </nav>
 
         <div className="mobile-menu__footer">

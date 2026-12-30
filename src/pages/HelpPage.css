@@ -9,7 +9,7 @@
   background: var(--help-dark);
 }
 
-.app:has(.help-page) .navbar :is(.navbar__logo, .navbar__links a, .navbar__login, .navbar__hamburger) {
+.app:has(.help-page) .navbar :is(.navbar__logo, .navbar__links a, .navbar__account, .navbar__login, .navbar__hamburger) {
   color: #fff;
 }
 

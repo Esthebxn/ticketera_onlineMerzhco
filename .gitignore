@@ -26,3 +26,6 @@ dist-ssr
 # Backend local secrets and uploaded user images
 backend/.env
 backend/uploads/
+.vercel
+.env*
+/dahboard/

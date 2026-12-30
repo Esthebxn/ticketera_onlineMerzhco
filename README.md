@@ -1,18 +1,52 @@
-# BrillaFest — desarrollo local
+# Merz Publicidad
 
-Este repositorio contiene la web pública, el panel independiente y una API conectada a MariaDB/MySQL.
+El proyecto reúne la web pública, el panel de administración y la API. En desarrollo usa MariaDB en la PC. En Vercel usa PostgreSQL en Neon.
+
+## Versión publicada
+
+[Web](https://merz-publicidad.vercel.app/) · [Panel](https://merz-publicidad.vercel.app/panel-anuncios/) · [Estado de la API](https://merz-publicidad.vercel.app/api/health)
+
+La importación inicial copió el catálogo público. Las dos bases son independientes. Para cambiar el contenido publicado, inicia sesión en el panel de Vercel. Las imágenes nuevas se guardan en PostgreSQL y admiten hasta 4 MB por archivo.
+
+El despliegue conjunto usa el código de `dashboard/` y la carpeta compartida `shared/`. La carpeta local `dahboard/` corresponde al [repositorio independiente del panel](https://github.com/Esthebxn/dahboard) y está excluida del proyecto principal. Un cambio en ese repositorio no actualiza automáticamente el sitio de Vercel.
+
+Para comprobar la compilación conjunta ejecuta `npm.cmd run build:vercel`. La web se genera en `dist/` y el panel en `dist/panel-anuncios/`. La función `api/handler.js` sirve la API y las imágenes. En producción se necesitan las variables de servidor `DATABASE_URL` y `JWT_SECRET`. Conserva los archivos de acceso y las variables de entorno fuera de Git.
+
+El esquema de PostgreSQL está en `backend/sql/postgres.sql`. El script `backend/src/initialize-cloud.js` es para la importación inicial a una base vacía y no forma parte de la compilación. Los cobros con Culqi requieren configurar las claves de producción en Vercel y volver a desplegar.
+
+## Acceso con Google
+
+En [Iniciar sesión](https://merz-publicidad.vercel.app/iniciar-sesion), elige **Continuar con Google**. En el primer ingreso, Merz pide aceptar los términos para crear la cuenta. Si ya tienes una cuenta personal con el mismo correo y contraseña de Merz, puedes confirmar esa contraseña una vez para vincularla. Las cuentas administradoras quedan fuera de esta vinculación.
+
+La aplicación web de Google usa la URL de retorno `https://merz-publicidad.vercel.app/auth/google/callback`. Las variables `GOOGLE_CLIENT_ID` y `GOOGLE_CLIENT_SECRET` se configuran en el servidor de Vercel. La ruta `/api/auth/social/providers` indica qué proveedores están configurados. Al preparar una base existente, ejecuta `npm.cmd run migrate:social --prefix backend` con la conexión de destino para crear la tabla de identidades.
+
+Para probar en desarrollo, usa un cliente web de Google con la URL de retorno `http://localhost:5173/auth/google/callback`. Configura ambas variables en `backend/.env` junto con `AUTH_ORIGIN=http://localhost:5173` y reinicia la API. Las pruebas con `node --test backend/test/socialAuth.test.js` utilizan una base temporal y respuestas simuladas de Google.
+
+## Menú de cuenta
+
+Al iniciar sesión, pulsa tu nombre en la barra superior o abre el menú móvil. Si entras mediante un enlace a una sección privada, la web te devuelve a esa sección después de identificarte.
+
+- **Mis entradas** reúne las entradas de eventos y partidos con pago confirmado. Indica la cantidad, la zona y el número de pedido. La referencia ME sirve para consultas y no sustituye al boleto.
+- **Favoritos** muestra los eventos y partidos que marcaste con el corazón en este navegador. Puedes abrir la ficha o quitar un favorito, incluso si el evento dejó de publicarse.
+- **Historial de compras** incluye los pedidos de tu cuenta y las comisiones de publicación. Muestra la fecha de Lima, el estado y el total por pedido.
+- **Mis abonados** indica que los abonos aún no están disponibles.
+- **Ajustes de cuenta** permite editar tu nombre. El correo se muestra solo para consulta.
 
 ## Iniciar los servicios
 
-Abre tres terminales en `MerzPublicidad` y ejecuta uno por terminal:
+Con MariaDB en ejecución, abre una terminal en `MerzPublicidad` y ejecuta el siguiente comando.
 
 ```powershell
 npm.cmd run dev
-npm.cmd run dev --prefix dashboard
-npm.cmd run dev --prefix backend
 ```
 
-Abre `http://localhost:5173` para la web y `http://localhost:5173/panel-anuncios/` para el panel. La API responde en `http://localhost:4000/api/health`. Vite reserva el puerto 5173 para la web y el 5175 para el panel. Si ya están ocupados, comprueba si los servicios ya están en marcha antes de iniciar otra copia.
+El comando comprueba la API y el panel antes de iniciar la web. Reutiliza los servicios de Merz que ya estén en los puertos previstos. Deja la terminal abierta mientras trabajas.
+
+Abre [la web](http://localhost:5173/) o [el panel](http://localhost:5173/panel-anuncios/). Si otra aplicación ocupa el puerto 5173, usa la dirección que indique Vite y añade `/panel-anuncios/` para acceder al panel.
+
+Si aparece `ECONNREFUSED` en las rutas de la API, comprueba [el estado de la API](http://127.0.0.1:4000/api/health). Si no responde, verifica que MariaDB esté iniciada y ejecuta `npm.cmd run dev` desde la raíz. La API usa el puerto 4000 y el panel independiente usa el 5175.
+
+Para trabajar por separado, usa `npm.cmd run dev:web` para la web, `npm.cmd run dev --prefix backend` para la API con recarga automática y `npm.cmd run dev --prefix dashboard` para el panel.
 
 ## Base de datos
 
@@ -34,14 +68,22 @@ Añade `CULQI_PUBLIC_KEY=pk_test_...` y `CULQI_SECRET_KEY=sk_test_...` en `backe
 
 - **Colecciones** permite editar partidos y eventos. Cada fila muestra las primeras cuatro tarjetas activas que coincidan con los filtros. Los partidos y los eventos de fútbol y deportes aparecen en la primera fila. El resto aparece en **Otros eventos**.
 - **Categorías** muestra un botón **Ver contenido** por categoría. Abre el editor en otra pestaña. **Crear evento** y **Publicar evento** añaden la tarjeta a la sección elegida, incluso sin afiche. Para agregar, editar, ordenar o quitar tarjetas manualmente, pulsa **Guardar y publicar** después de los cambios. El interruptor de cada categoría controla su visibilidad en el menú.
-- **Home Collection** permite editar las tarjetas de **Eventos** y añadir otras al final de la misma sección, sin paginación. Cada tarjeta tiene su propia fecha, hora, sección, título, descripción, precio «Desde» en soles e imagen. Editar una tarjeta vinculada a un evento compartido conserva la ficha y el precio de compra originales. Las tarjetas nuevas tienen su propia ficha y solo se listan en esta sección.
+- **Home Collection** permite editar las tarjetas de **Eventos** y añadir otras al final de la misma sección, sin paginación. Cada tarjeta tiene su propia fecha, hora, sección, título, descripción, precio «Desde» en soles e imagen. En las tarjetas vinculadas, cambiar estos datos solo afecta a la portada. Los cambios de mapa y zonas se aplican al evento compartido. Las tarjetas nuevas tienen su propia ficha y solo se listan en esta sección.
 - **Slider** permite activar los afiches del carrusel. El editor muestra cómo queda cada imagen en computadora y celular. Si falta una imagen se muestran el título, la fecha y el lugar.
 
 La visibilidad de cada sección se guarda por separado. Los afiches de las páginas de categoría y los banners guardados siguen disponibles en la web.
 
-El carrusel mantiene la misma altura al cambiar de afiche, tanto en computadora como en celular. Cada afiche se muestra completo de borde a borde. Las imágenes con otras proporciones se estiran para llenar el marco. Usa el formato de 1700 × 492 px para conservar las proporciones del diseño.
+El carrusel mantiene la misma altura al cambiar de afiche. En pantallas de hasta 768 px usa un marco más alto (9:4). En computadora conserva el formato de 1700 × 492 px. La misma imagen llena ambos marcos de borde a borde y se estira si sus proporciones son distintas.
 
 Con dos o más eventos, el carrusel avanza cada 5 segundos y vuelve al primero al terminar. Al cambiar de pestaña se detiene hasta que vuelvas. Con la opción de reducir movimiento activada, usa las flechas o los puntos para cambiar de evento. En computadora las flechas aparecen a los lados del afiche y en celular se sitúan debajo.
+
+### Croquis y entradas por zona
+
+1. Abre el editor del evento, partido o tarjeta. Puedes subir un mapa, elegir una imagen de la biblioteca o pulsar **Usar croquis del Complejo Santa Rosa 2027**.
+2. En **Entradas por zona**, añade hasta 20 zonas con nombres distintos e indica el precio de cada una. Para el croquis de Santa Rosa, **Usar las zonas VIP y General del croquis** prepara las dos filas sin fijar los precios.
+3. Guarda los cambios. El precio «Desde» se calcula con la zona más económica. Si eliminas todas las zonas, revisa el precio de la entrada general antes de guardar.
+
+La ficha permite ampliar el croquis y elegir la zona. Si falta el mapa, se muestra el afiche disponible. Cada zona ocupa una línea independiente en el carrito y el servidor verifica su precio al registrar el pedido.
 
 ### Página independiente de eventos
 
@@ -69,9 +111,9 @@ Un anuncio queda fijo. Con dos o más, la portada los alterna en el orden elegid
 
 ### Pruebas locales
 
-Desde la raíz del proyecto, ejecuta `npm.cmd test` para verificar el carrusel, los filtros del buscador, las sugerencias y el regreso a los resultados. Las pruebas de navegación usan jsdom y un catálogo simulado.
+Desde la raíz del proyecto, ejecuta `npm.cmd test` para verificar el carrusel, el buscador, la compra y el menú de cuenta. Las pruebas de navegación usan jsdom y un catálogo simulado.
 
-Para comprobar la publicación por categoría y los controles de portada, ejecuta `npm.cmd run test:catalog --prefix backend`. Esta prueba requiere el esquema de MariaDB configurado en `backend/.env` y permiso para crear tablas temporales. Los datos de prueba se descartan al cerrar la conexión.
+Para comprobar la publicación por categoría, los controles de portada y el acceso de cada cuenta a sus pedidos, ejecuta `npm.cmd run test:catalog --prefix backend`. Esta prueba requiere el esquema de MariaDB configurado en `backend/.env` y permiso para crear tablas temporales. Los datos de prueba se descartan al cerrar la conexión.
 
 Para verificar el guardado independiente de los banners con la misma base de datos temporal, ejecuta `npm.cmd run test:banners --prefix backend`.
 

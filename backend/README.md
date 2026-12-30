@@ -4,20 +4,11 @@ API Express conectada a la base local `Merz_anuncios` de MariaDB/MySQL.
 
 ## Iniciar en desarrollo
 
-Desde la carpeta principal `MerzPublicidad`, inicia el API en una terminal:
+Para iniciar la API, el panel y la web, ejecuta `npm.cmd run dev` desde la carpeta principal `MerzPublicidad`. El comando comprueba la conexión con MariaDB antes de abrir la web.
 
-```powershell
-npm.cmd run dev --prefix backend
-```
+Para desarrollar solo la API con recarga automática, ejecuta `npm.cmd run dev --prefix backend`. Comprueba su estado en [el puerto 4000](http://127.0.0.1:4000/api/health).
 
-En otras dos terminales inicia la web y el panel:
-
-```powershell
-npm.cmd run dev
-npm.cmd run dev --prefix dashboard
-```
-
-La web p�blica usa `/api` y `/uploads` a trav�s de Vite. El panel se abre en la direcci�n de la web con `/panel-anuncios/`; as� ambos comparten sesi�n y origen.
+La web pública usa `/api` y `/uploads` a través de Vite. El panel se abre en la dirección de la web con `/panel-anuncios/`. Así ambos comparten origen.
 
 ## Acceso local al panel
 

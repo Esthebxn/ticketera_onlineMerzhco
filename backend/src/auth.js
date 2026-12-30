@@ -6,7 +6,7 @@ const isLoopback = (address) => ['127.0.0.1', '::1', '::ffff:127.0.0.1'].include
 
 export async function requireAuth(req, res, next) {
   const token = req.get('authorization')?.replace(/^Bearer\s+/i, '');
-  if (!token && process.env.NODE_ENV === 'development' && isLoopback(req.socket.remoteAddress)) {
+  if (!token && !process.env.VERCEL && process.env.NODE_ENV === 'development' && isLoopback(req.socket.remoteAddress)) {
     const [admins] = await pool.execute('SELECT id,email,role FROM users WHERE role=? ORDER BY id LIMIT 1', ['admin']);
     if (!admins[0]) return res.status(503).json({ error: 'Crea una cuenta administradora para usar el panel local.' });
     req.user = { sub: String(admins[0].id), email: admins[0].email, role: admins[0].role };
