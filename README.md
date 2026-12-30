@@ -117,4 +117,6 @@ Para comprobar la publicación por categoría, los controles de portada y el acc
 
 Para verificar el guardado independiente de los banners con la misma base de datos temporal, ejecuta `npm.cmd run test:banners --prefix backend`.
 
-# ticketera_onlineMerzhco
+# ticketera_onlineMerzhco <img width="1566" height="756" alt="image" src="https://github.com/user-attachments/assets/1be79e4b-550f-4ebf-9c74-378778fc4be5" />  <img width="488" height="671" alt="image" src="https://github.com/user-attachments/assets/63e03bc5-92e8-4385-bb8f-4823fe142122" />
+
+
