@@ -135,6 +135,14 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
   assert.doesNotMatch(document.querySelector('.admin-section').textContent, /Tarjeta nueva|Concierto de verano/);
   await click('Mostrar Concierto en Slider');
   assert.deepEqual(requests.at(-1), ['/api/events/1/featured', 'PATCH', { isFeatured: true }]);
+  await click('Editar Concierto');
+  assert.equal(document.querySelector('.admin-slider-preview'), null);
+  await act(async () => document.querySelector('.admin-media-input .admin-upload-picker-grid button').click());
+  const previews = [...document.querySelectorAll('.admin-slider-preview .slider-artwork > img')];
+  assert.deepEqual(previews.map((img) => img.alt), ['Afiche en computadora', 'Afiche en celular']);
+  assert.ok(previews.every((img) => img.getAttribute('src') === '/uploads/rock.jpg'));
+  await click('Quitar Afiche del evento');
+  assert.equal(document.querySelector('.admin-slider-preview'), null);
   await click('Categorías');
   assert.equal(document.querySelector('.admin-add-category'), null);
   const links = [...document.querySelectorAll('.admin-category-list a.admin-text-button')];
@@ -182,6 +190,7 @@ test('el panel separa la página /eventos de las cuatro secciones de inicio', as
   assert.deepEqual(requests.at(-1), ['/api/admin/page-events/3/visibility', 'PATCH', { isPublished: false }]);
   await click('Editar Exclusivo');
   assert.equal(document.querySelector('.admin-editor select'), null);
+  assert.equal(document.querySelector('.admin-slider-preview'), null);
   await act(async () => document.querySelector('.admin-editor').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })));
   assert.ok(requests.some(([path, method]) => path === '/api/admin/page-events/3' && method === 'PUT'));
   await act(async () => document.querySelector('.admin-placement-actions .admin-primary').click());

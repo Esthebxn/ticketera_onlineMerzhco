@@ -16,6 +16,8 @@ Abre el sitio público y agrega `/panel-anuncios/` a su dirección. Con los puer
 
 La portada se gestiona desde **Colecciones**, **Categorías**, **Home Collection** y **Slider**. Los partidos se editan en Colecciones.
 
+En **Slider**, pulsa **Editar afiche** o **Nuevo afiche**. Al elegir una imagen aparecen las vistas de computadora y celular. El carrusel mantiene una altura uniforme y ajusta cada imagen completa al ancho y alto del marco. Usa afiches de 1700 × 492 px para evitar que los diseños se estiren.
+
 El panel admite imágenes JPG, PNG, WebP o GIF de hasta 32 MB por archivo. El servidor permite ajustar el límite del panel con `MAX_ADMIN_IMAGE_MB` en `backend/.env`. El formulario público conserva su propio límite de 8 MB.
 
 En **Home Collection**, pulsa **Editar** sobre una tarjeta de Eventos o **Añadir tarjeta**. Comprueba los datos en la vista previa y guarda los cambios. En las tarjetas vinculadas a un evento existente, el importe «Desde» solo se modifica en la portada. Las tarjetas nuevas tienen su propia ficha de compra.

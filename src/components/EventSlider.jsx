@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import EventLink from './EventLink';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import SliderArtwork from '../../shared/SliderArtwork';
 import { formatEventSchedule } from '../services/eventService';
 import { nextSlide, slideIndexes } from './sliderNavigation';
 import './EventSlider.css';
@@ -13,11 +14,12 @@ const reducedMotion = () => !previewMotion && typeof window !== 'undefined'
 function SlideArtwork({ event, state }) {
   const [failed, setFailed] = useState(false);
   const className = `event-slider__image event-slider__image--${state}`;
+  const frameClass = `event-slider__frame event-slider__frame--${state}`;
   if (event.image && !failed) {
-    return <img className={className} src={event.image} alt="" onError={() => setFailed(true)}
+    return <SliderArtwork frameClass={frameClass} className={className} src={event.image} onError={() => setFailed(true)}
       fetchPriority={state === 'current' ? 'high' : 'low'} />;
   }
-  return <div className={`${className} event-slider__fallback`}>
+  return <div className={`${frameClass} event-slider__fallback`}>
     <span>{formatEventSchedule(event.date, event.time)}</span>
     <strong>{event.title}</strong>
     <span>{event.location}</span>
@@ -57,7 +59,14 @@ export default function EventSlider({ events: slides = [] }) {
     const dot = activeDot.current;
     if (!dot) return;
     const strip = dot.parentElement;
-    strip.scrollLeft = dot.offsetLeft - (strip.clientWidth - dot.offsetWidth) / 2;
+    const centerDot = () => {
+      strip.scrollLeft = dot.offsetLeft - (strip.clientWidth - dot.offsetWidth) / 2;
+    };
+    centerDot();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(centerDot);
+    observer.observe(strip);
+    return () => observer.disconnect();
   }, [slideIndex, count]);
 
   useLayoutEffect(() => {
@@ -110,14 +119,10 @@ export default function EventSlider({ events: slides = [] }) {
         </div>
       </EventLink>
       {count > 1 && (
-        <>
+        <div className="event-slider__controls">
           <button type="button" className="event-slider__arrow event-slider__arrow--prev"
             aria-label="Evento anterior" onClick={() => move(-1)}>
             <ChevronLeft size={28} aria-hidden="true" />
-          </button>
-          <button type="button" className="event-slider__arrow event-slider__arrow--next"
-            aria-label="Siguiente evento" onClick={() => move(1)}>
-            <ChevronRight size={28} aria-hidden="true" />
           </button>
           <div className="event-slider__pagination" role="group" aria-label="Elegir evento">
             {slides.map((slide, index) => (
@@ -127,7 +132,11 @@ export default function EventSlider({ events: slides = [] }) {
                 onClick={() => move(index - slideIndex, true)} />
             ))}
           </div>
-        </>
+          <button type="button" className="event-slider__arrow event-slider__arrow--next"
+            aria-label="Siguiente evento" onClick={() => move(1)}>
+            <ChevronRight size={28} aria-hidden="true" />
+          </button>
+        </div>
       )}
     </section>
   );

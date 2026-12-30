@@ -25,7 +25,7 @@ const navItems = [
   { id: 'categories', label: 'Categorías', icon: Tags, field: 'isInNav' },
   { id: 'homeEvents', label: 'Home Collection', icon: CalendarDays },
   { id: 'slider', label: 'Slider', icon: Images, field: 'isFeatured', path: 'featured',
-    description: 'Elige los afiches del carrusel de inicio. Usa una imagen horizontal para aprovechar el ancho del slider.' },
+    description: 'Los afiches se muestran completos en computadora y celular. Puedes revisar ambas vistas en el editor.' },
   { id: 'pageEvents', label: 'Página /eventos', icon: Files, field: 'isPublished', path: 'visibility',
     description: 'Estos eventos solo aparecen en /eventos. Se muestran 10 por página en orden de publicación.' },
   { id: 'contactRequests', label: 'Solicitudes', icon: Mail },
@@ -366,7 +366,7 @@ function Dashboard({ user }) {
                 onSave={saveCard} onUpload={uploadImage} />
             : editingMatch ? <MatchEditor key={editor} initial={form} onClose={() => setForm(null)} onSave={saveEvent} onUpload={uploadImage} images={uploadedImages} category={selectedCategory} />
             : <EventEditor key={section + editor} initial={form} pageEvent={isEventsPage} categories={categories} images={uploadedImages} onClose={() => setForm(null)}
-                onSave={saveEvent} onUpload={uploadImage} sectionLabel={activeNav.label} fromCategory={selectedCategory} />
+                onSave={saveEvent} onUpload={uploadImage} section={activeNav} fromCategory={selectedCategory} />
         ) : <>
           {query.trim() && <SearchResults query={query.trim()} items={navItems}
             events={isHomeCollection ? sectionEvents.map((item) => homeEventCard(item)) : sectionEvents}
@@ -388,7 +388,7 @@ function Dashboard({ user }) {
   </div>;
 }
 
-function EventEditor({ initial, categories, images, onClose, onSave, onUpload, sectionLabel, pageEvent, fromCategory }) {
+function EventEditor({ initial, categories, images, onClose, onSave, onUpload, section, pageEvent, fromCategory }) {
   const [event, setEvent] = useState(initial); const [uploading, setUploading] = useState(false); const [uploadError, setUploadError] = useState('');
   const [saving, setSaving] = useState(false);
   const change = (key, value) => setEvent((current) => ({ ...current, [key]: value }));
@@ -418,7 +418,7 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
   return <form className="admin-editor" onSubmit={submit}>
     <Heading title={event.id ? 'Editar evento' : 'Nuevo evento'}
       description={pageEvent ? 'Esta publicación es exclusiva de /eventos.' : event.id ? 'Los datos del evento se actualizan en todas las secciones donde aparece.'
-        : fromCategory ? 'Al publicar se creará una tarjeta en ' + fromCategory.name + ', incluso si aún no tiene afiche.' : 'Se publicará en ' + sectionLabel + '.'}>
+        : fromCategory ? 'Al publicar se creará una tarjeta en ' + fromCategory.name + ', incluso si aún no tiene afiche.' : 'Se publicará en ' + section.label + '.'}>
       <button type="button" disabled={saving} className="admin-secondary" onClick={onClose}>Volver</button>
     </Heading>
     <div className="admin-editor-grid">
@@ -457,11 +457,14 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
         <h2>Imágenes</h2>
         {['image', 'seatMap'].map((key) => {
           const title = key === 'image' ? 'Afiche del evento' : 'Mapa de zonas (opcional)';
+          const slider = key === 'image' && section.id === 'slider';
           return <div className="admin-media-input" key={key}>
             <div className="admin-media-row">
-              <Poster src={event[key]} alt={title} />
+              {!slider && <Poster src={event[key]} alt={title} />}
               <div><h3>{title}</h3>
-                {key === 'image' && <small className="admin-media-help">Se muestra en grande al abrir el evento desde «Comprar» en el inicio.</small>}
+                {key === 'image' && <small className="admin-media-help">{slider
+                  ? 'El carrusel ajusta la imagen al ancho y alto disponibles. Usa 1700 × 492 px para conservar las proporciones.'
+                  : 'Se muestra en grande al abrir el evento desde «Comprar» en el inicio.'}</small>}
                 <label className="admin-upload"><Upload size={15} /> Subir imagen
                   <input type="file" aria-label={title} disabled={uploading || saving} accept="image/jpeg,image/png,image/webp,image/gif" onChange={(e) => upload(e.target.files?.[0], key)} />
                 </label>
@@ -470,6 +473,10 @@ function EventEditor({ initial, categories, images, onClose, onSave, onUpload, s
             </div>
             <input type="text" value={event[key] || ''} aria-label={'Enlace de ' + title} onChange={(e) => change(key, e.target.value)} placeholder="Pega un enlace o una ruta de imagen" />
             <LocalUploadPicker images={images} selected={event[key]} onSelect={(url) => change(key, url)} label="Elegir de la biblioteca" />
+            {slider && event.image && <div className="admin-slider-preview">
+              <figure><figcaption>Computadora</figcaption><Poster slider src={event.image} alt="Afiche en computadora" /></figure>
+              <figure className="admin-slider-preview__phone"><figcaption>Celular</figcaption><Poster slider src={event.image} alt="Afiche en celular" /></figure>
+            </div>}
           </div>;
         })}
       </section>
@@ -573,7 +580,7 @@ function PlacementPanel({ section, events, matches, categories, onToggle, onEdit
     </div>
     {visible.map(({ title, items }) => <section key={title} className="admin-placement-group" aria-label={title || label}>
       {title && <h2>{title}</h2>}
-      <div className="admin-slider-grid">
+      <div className="admin-slider-grid" data-placement={section.id}>
         {items.map((item) => <article key={cardKey(item)} className="admin-slider-card">
           {item.type === 'football'
             ? item.image ? <Poster src={item.image} name={`${item.homeTeam} vs ${item.awayTeam}`} alt={`${item.homeTeam} vs ${item.awayTeam}`} />

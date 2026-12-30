@@ -35,11 +35,13 @@ Añade `CULQI_PUBLIC_KEY=pk_test_...` y `CULQI_SECRET_KEY=sk_test_...` en `backe
 - **Colecciones** permite editar partidos y eventos. Cada fila muestra las primeras cuatro tarjetas activas que coincidan con los filtros. Los partidos y los eventos de fútbol y deportes aparecen en la primera fila. El resto aparece en **Otros eventos**.
 - **Categorías** muestra un botón **Ver contenido** por categoría. Abre el editor en otra pestaña. **Crear evento** y **Publicar evento** añaden la tarjeta a la sección elegida, incluso sin afiche. Para agregar, editar, ordenar o quitar tarjetas manualmente, pulsa **Guardar y publicar** después de los cambios. El interruptor de cada categoría controla su visibilidad en el menú.
 - **Home Collection** permite editar las tarjetas de **Eventos** y añadir otras al final de la misma sección, sin paginación. Cada tarjeta tiene su propia fecha, hora, sección, título, descripción, precio «Desde» en soles e imagen. Editar una tarjeta vinculada a un evento compartido conserva la ficha y el precio de compra originales. Las tarjetas nuevas tienen su propia ficha y solo se listan en esta sección.
-- **Slider** permite activar los afiches del carrusel. Si falta una imagen se muestran el título, la fecha y el lugar.
+- **Slider** permite activar los afiches del carrusel. El editor muestra cómo queda cada imagen en computadora y celular. Si falta una imagen se muestran el título, la fecha y el lugar.
 
 La visibilidad de cada sección se guarda por separado. Los afiches de las páginas de categoría y los banners guardados siguen disponibles en la web.
 
-Con dos o más eventos, el carrusel avanza cada 5 segundos y vuelve al primero al terminar. El botón de la esquina inferior derecha permite pausar o reanudar el recorrido. Al cambiar de pestaña se detiene hasta que vuelvas. Si tienes activada la opción de reducir movimiento, puedes iniciar el recorrido con el botón de reproducción.
+El carrusel mantiene la misma altura al cambiar de afiche, tanto en computadora como en celular. Cada afiche se muestra completo de borde a borde. Las imágenes con otras proporciones se estiran para llenar el marco. Usa el formato de 1700 × 492 px para conservar las proporciones del diseño.
+
+Con dos o más eventos, el carrusel avanza cada 5 segundos y vuelve al primero al terminar. Al cambiar de pestaña se detiene hasta que vuelvas. Con la opción de reducir movimiento activada, usa las flechas o los puntos para cambiar de evento. En computadora las flechas aparecen a los lados del afiche y en celular se sitúan debajo.
 
 ### Página independiente de eventos
 

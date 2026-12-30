@@ -57,7 +57,7 @@ test('el carrusel incluye cada evento y limita la precarga, incluso cuando falta
   assert.equal(html.match(/<img /g)?.length, 3);
 });
 
-test('el carrusel avanza solo, respeta la navegación manual y se pausa al ocultar la pestaña', async (t) => {
+async function mountSlider(t) {
   const Slider = await loadSlider(t);
   const { window } = new JSDOM('<div id="root"></div>', { pretendToBeVisual: true });
   const { document } = window;
@@ -76,13 +76,38 @@ test('el carrusel avanza solo, respeta la navegación manual y se pausa al ocult
     createElement(MemoryRouter, null, createElement(Slider, { events })))));
   const current = () => document.querySelector('.event-slider__link').getAttribute('href');
   const click = (label) => act(async () => document.querySelector('[aria-label="' + label + '"]').click());
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const advance = (ms) => act(async () => { t.mock.timers.tick(ms); });
+  await render(slides);
+  return { window, document, slides, render, current, click, advance };
+}
+
+test('cada afiche usa la vista completa sin controles de recorte y conserva el enlace al evento', async (t) => {
+  const { window, document, slides, render, advance, current } = await mountSlider(t);
+  const slider = document.querySelector('.event-slider');
+  const artwork = () => slider.querySelector('.slider-artwork > img.event-slider__image--current');
+  assert.equal(artwork().getAttribute('src'), '/1.jpg');
+  assert.equal(slider.querySelector('.event-slider__fit'), null);
+  assert.equal(current(), '/evento-destacado/1');
+  await advance(5000);
+  assert.equal(current(), '/evento-destacado/2');
+  assert.equal(artwork().getAttribute('src'), '/2.jpg');
+  await render([slides[1]]);
+  assert.equal(slider.querySelector('button'), null);
+  assert.equal(current(), '/evento-destacado/2');
+  await act(async () => artwork().dispatchEvent(new window.Event('error')));
+  assert.equal(slider.querySelector('.slider-artwork'), null);
+  assert.equal(slider.querySelector('.event-slider__fallback strong').textContent, 'Evento 2');
+  await render([{ ...slides[1], image: '/nuevo.jpg' }]);
+  assert.equal(artwork().getAttribute('src'), '/nuevo.jpg');
+});
+
+test('el carrusel avanza solo, respeta la navegación manual y se pausa al ocultar la pestaña', async (t) => {
+  const { window, document, slides, render, current, click, advance } = await mountSlider(t);
   const visibility = (hidden) => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
     document.dispatchEvent(new window.Event('visibilitychange'));
   };
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const advance = (ms) => act(async () => { t.mock.timers.tick(ms); });
-  await render(slides);
   await advance(4000);
   await render(slides.map((item) => ({ ...item })));
   await advance(1000);

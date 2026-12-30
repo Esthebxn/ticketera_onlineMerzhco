@@ -383,6 +383,12 @@
 .admin-category-list .admin-text-button { grid-column: 1 / -1; justify-content: space-between; border-top: 1px solid var(--line); border-radius: 0; padding-top: 12px; }
 .admin-slider-card, .admin-image-library article { display: flex; flex-direction: column; overflow: hidden; }
 .admin-slider-card .admin-poster, .admin-image-library .admin-poster { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 0; }
+.admin-slider-preview { display: grid; gap: 12px; }
+.admin-slider-preview figure { margin: 0; min-width: 0; }
+.admin-slider-preview figcaption { margin-bottom: 5px; color: var(--muted); font-size: .8rem; font-weight: 600; }
+.admin-slider-grid[data-placement="slider"] .admin-poster,
+.admin-slider-preview .admin-poster { width: 100%; height: auto; aspect-ratio: var(--slider-ratio); object-fit: fill; }
+.admin-slider-preview .admin-slider-preview__phone { width: min(100%, 320px); }
 .admin-image-library .admin-poster { object-fit: contain; background: #edeff4; }
 .admin-slider-card > div { display: flex; flex: 1; flex-direction: column; padding: 15px; gap: 6px; }
 .admin-slider-card h3 { line-height: 1.4; }

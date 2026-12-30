@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import SliderArtwork from '../../shared/SliderArtwork';
 import { clean } from './format';
 import { ArrowUpRight, CalendarDays, ChevronRight, CircleAlert, Image, Search, Tags, Ticket, X } from 'lucide-react';
 
@@ -13,11 +14,13 @@ export function Heading({ title, description, children }) {
   </div>;
 }
 
-export function Poster({ src, name = '', alt = '' }) {
+export function Poster({ src, name = '', alt = '', slider = false }) {
   const [failed, setFailed] = useState('');
-  return src && failed !== src
-    ? <img className="admin-poster" src={src} alt={alt} onError={() => setFailed(src)} loading="lazy" />
-    : <span className="admin-poster admin-poster--empty" title={name}>{name ? <Ticket size={23} /> : <Image size={23} />}</span>;
+  if (!src || failed === src) {
+    return <span className="admin-poster admin-poster--empty" title={name}>{name ? <Ticket size={23} /> : <Image size={23} />}</span>;
+  }
+  if (slider) return <SliderArtwork frameClass="admin-poster" src={src} alt={alt} onError={() => setFailed(src)} />;
+  return <img className="admin-poster" src={src} alt={alt} onError={() => setFailed(src)} loading="lazy" />;
 }
 
 export function LocalUploadPicker({ images, selected, onSelect, label }) {
